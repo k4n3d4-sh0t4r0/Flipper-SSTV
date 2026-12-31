@@ -127,6 +127,10 @@ These are the limits of the hardware and firmware. The firmware also blocks freq
 
 Radio transmission is regulated. The application accepting a frequency does not mean you are allowed to use it: many of these frequencies are reserved for other services (emergency, aviation, telephony). In particular, never transmit between 406.0 and 406.1 MHz, which is reserved for distress beacons. Check that the frequency, power and type of transmission are allowed in your country, and whether an amateur radio licence is required.
 
+### Credits
+
+This code was made with [Claude](https://claude.com), Anthropic's AI assistant. The JPEG decoder is [picojpeg](https://github.com/richgel999/picojpeg), by Rich Geldreich.
+
 ---
 
 ## Français
@@ -243,3 +247,7 @@ Ce sont les limites du matériel et du firmware. Le firmware bloque aussi les fr
 ### Réglementation
 
 L'émission radio est réglementée. Le fait que l'application accepte une fréquence ne veut pas dire que son usage est autorisé : beaucoup de ces fréquences sont réservées à d'autres services (secours, aviation, téléphonie). En particulier, ne jamais émettre entre 406.0 et 406.1 MHz, réservé aux balises de détresse. Vérifiez que la fréquence, la puissance et le type d'émission sont autorisés dans votre pays, et si une licence radioamateur est nécessaire.
+
+### Crédits
+
+Ce code a été fait avec [Claude](https://claude.com), l'assistant IA d'Anthropic. Le décodeur JPEG est [picojpeg](https://github.com/richgel999/picojpeg), de Rich Geldreich.
