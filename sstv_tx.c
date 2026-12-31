@@ -160,7 +160,7 @@ static void fill(App* app, bool* level) {
 
 static void transmit(App* app, ViewPort* view_port) {
     app->message = NULL;
-    if(!furi_hal_subghz_is_tx_allowed(freqs[app->freq])) {
+    if(!furi_hal_region_is_frequency_allowed(freqs[app->freq])) {
         app->message = "Frequence bloquee (region)";
         return;
     }
