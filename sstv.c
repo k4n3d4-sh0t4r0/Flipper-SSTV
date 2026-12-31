@@ -3,8 +3,17 @@
 
 #define HALF 500000000ULL /* one half cycle: Hz * ns, where 1e9 is a full cycle */
 
-void sstv_init(Sstv* s, SstvRowCb cb, void* ctx) {
+const SstvMode sstv_modes[SSTV_MODE_COUNT] = {
+    {"Robot36", SstvRobot36, 8, 240, 37, 0},
+    {"Martin M1", SstvMartin, 44, 256, 115, 457600},
+    {"Martin M2", SstvMartin, 40, 256, 59, 228800},
+    {"Scottie S1", SstvScottie, 60, 256, 111, 432000},
+    {"Scottie S2", SstvScottie, 56, 256, 72, 275200},
+};
+
+void sstv_init(Sstv* s, const SstvMode* mode, SstvRowCb cb, void* ctx) {
     memset(s, 0, sizeof(*s));
+    s->mode = mode;
     s->row_cb = cb;
     s->ctx = ctx;
 }
@@ -37,24 +46,75 @@ static int chroma(const Sstv* s, int x, bool red) {
     return 128 + (-37945 * r - 74494 * g + 112439 * b) / 256000;
 }
 
-/* VIS header for Robot36 (code 8, even parity). */
-static const struct {
-    uint16_t freq, ms;
-} vis[] = {
-    {1900, 300}, {1200, 10}, {1900, 300}, {1200, 30}, {1300, 30}, {1300, 30},
-    {1300, 30},  {1100, 30}, {1300, 30},  {1300, 30}, {1300, 30}, {1100, 30},
-    {1200, 30},
+#define VIS_COUNT 13
+
+/* VIS header: leader, start bit, 7 data bits (LSB first), even parity, stop bit. */
+static void vis_segment(const Sstv* s, uint32_t* freq, uint32_t* ns) {
+    static const uint16_t leader[4][2] = {{1900, 300}, {1200, 10}, {1900, 300}, {1200, 30}};
+    int i = s->vis;
+    if(i < 4) {
+        *freq = leader[i][0];
+        *ns = leader[i][1] * 1000000UL;
+        return;
+    }
+    *ns = 30000000;
+    if(i == VIS_COUNT - 1) {
+        *freq = 1200;
+        return;
+    }
+    int bit = i < 11 ? (s->mode->vis >> (i - 4)) & 1 : __builtin_popcount(s->mode->vis) & 1;
+    *freq = bit ? 1100 : 1300;
+}
+
+/* Line layout of the RGB modes. ns == 0 marks a colour scan, freq is then the RGB index. */
+typedef struct {
+    uint16_t freq;
+    uint32_t ns;
+} RgbStep;
+
+#define RGB_STEPS 8
+
+static const RgbStep martin_steps[RGB_STEPS] = {
+    {1200, 4862000}, {1500, 572000}, {1, 0}, {1500, 572000},
+    {2, 0},          {1500, 572000}, {0, 0}, {1500, 572000},
 };
-#define VIS_COUNT ((int)(sizeof(vis) / sizeof(vis[0])))
+/* The leading sync is only sent before the first line. */
+static const RgbStep scottie_steps[RGB_STEPS] = {
+    {1200, 9000000}, {1500, 1500000}, {1, 0},          {1500, 1500000},
+    {2, 0},          {1200, 9000000}, {1500, 1500000}, {0, 0},
+};
+
+static bool rgb_segment(Sstv* s, uint32_t* freq, uint32_t* ns) {
+    bool scottie = s->mode->family == SstvScottie;
+    if(s->step == 0) {
+        if(!s->row_cb(s->ctx, s->line, s->rgb[0])) {
+            s->error = true;
+            return false;
+        }
+        if(scottie && s->line > 0) s->step++;
+    }
+    const RgbStep* step = &(scottie ? scottie_steps : martin_steps)[s->step];
+    if(step->ns) {
+        *freq = step->freq;
+        *ns = step->ns;
+        s->step++;
+    } else {
+        *freq = level_freq(s->rgb[0][s->px * 3 + step->freq]);
+        *ns = s->mode->pixel_ns;
+        if(++s->px == SSTV_W) s->px = 0, s->step++;
+    }
+    if(s->step == RGB_STEPS) s->step = 0, s->line++;
+    return true;
+}
 
 static bool next_segment(Sstv* s, uint32_t* freq, uint32_t* ns) {
     if(s->vis < VIS_COUNT) {
-        *freq = vis[s->vis].freq;
-        *ns = vis[s->vis].ms * 1000000UL;
+        vis_segment(s, freq, ns);
         s->vis++;
         return true;
     }
-    if(s->line >= SSTV_H) return false;
+    if(s->line >= s->mode->height) return false;
+    if(s->mode->family != SstvRobot36) return rgb_segment(s, freq, ns);
     bool odd = s->line & 1;
     switch(s->step) {
     case 0: /* sync, loading the row pair on even lines */

@@ -1,13 +1,23 @@
 # Flipper-SSTV
 
-Application pour Flipper Zero qui encode une image en SSTV (mode **Robot36**) et l'émet en FM avec la radio interne (CC1101), sans module externe.
+Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, **Martin** et **Scottie**) et l'émet en FM avec la radio interne (CC1101), sans module externe.
 
 ## Fonctions
 
-- Image BMP 320x240 (24 ou 32 bits, non compressée) choisie sur la carte SD, ou mire de test intégrée
+- Image BMP 320x240 ou 320x256 (24 ou 32 bits, non compressée) choisie sur la carte SD, ou mire de test intégrée
 - Fréquences : 433.400, 434.000 et 434.500 MHz
 - Puissance (réglage nominal) : -30, -20 ou -10 dBm
-- Une image dure environ 37 secondes
+- Cinq modes :
+
+| Mode | Lignes | Durée |
+| --- | --- | --- |
+| Robot36 | 240 | 37 s |
+| Martin M1 | 256 | 115 s |
+| Martin M2 | 256 | 59 s |
+| Scottie S1 | 256 | 111 s |
+| Scottie S2 | 256 | 72 s |
+
+Martin M1 et Scottie S1 donnent la meilleure qualité, Robot36 est le plus rapide.
 
 ## Compilation et installation
 
@@ -55,20 +65,22 @@ convert photo.jpg -resize 320x240^ -gravity center -extent 320x240 -type TrueCol
 
 Copier ensuite `image.bmp` sur la carte SD du Flipper.
 
+En Martin et Scottie, une image de 240 lignes est centrée avec 8 lignes noires en haut et en bas. Pour remplir l'image, remplacer `240` par `256` dans la commande ; en Robot36, 8 lignes sont alors coupées en haut et en bas.
+
 ## Utilisation
 
 | Touche | Action |
 | --- | --- |
 | Haut / Bas | Changer de ligne |
-| Gauche / Droite | Changer la fréquence ou la puissance ; sur la ligne Image, revenir à la mire |
+| Gauche / Droite | Changer le mode, la fréquence ou la puissance ; sur la ligne Image, revenir à la mire |
 | OK | Choisir une image, ou émettre |
 | Retour | Arrêter l'émission, ou quitter |
 
-Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquence, et un décodeur SSTV en mode Robot36 ou automatique.
+Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquence, et un décodeur SSTV réglé sur le même mode ou en automatique.
 
 ## Structure du code
 
-- `sstv.c`, `sstv.h` : encodeur Robot36, sans dépendance au Flipper
+- `sstv.c`, `sstv.h` : encodeur SSTV, sans dépendance au Flipper
 - `sstv_tx.c` : interface, lecture du BMP et émission radio
 - `application.fam` : manifeste de l'application
 

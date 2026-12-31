@@ -1,15 +1,33 @@
-/* Robot36 encoder producing square-wave half periods. No Flipper dependency. */
+/* SSTV encoder producing square-wave half periods. No Flipper dependency. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
 #define SSTV_W 320
-#define SSTV_H 240
+#define SSTV_MODE_COUNT 5
 
-/* Fill rgb[SSTV_W * 3] with image row y (0 = top). Return false to abort. */
+typedef enum {
+    SstvRobot36, /* Y, then R-Y or B-Y on alternate lines */
+    SstvMartin, /* sync, G, B, R */
+    SstvScottie, /* G, B, sync, R */
+} SstvFamily;
+
+typedef struct {
+    const char* name;
+    SstvFamily family;
+    uint8_t vis; /* 7-bit code, parity is added by the encoder */
+    uint16_t height;
+    uint16_t seconds; /* total duration, header included */
+    uint32_t pixel_ns; /* RGB modes only */
+} SstvMode;
+
+extern const SstvMode sstv_modes[SSTV_MODE_COUNT];
+
+/* Fill rgb[SSTV_W * 3] with row y of the mode (0 = top, up to height - 1). Return false to abort. */
 typedef bool (*SstvRowCb)(void* ctx, int y, uint8_t* rgb);
 
 typedef struct {
+    const SstvMode* mode;
     SstvRowCb row_cb;
     void* ctx;
     uint8_t rgb[2][SSTV_W * 3];
@@ -26,6 +44,6 @@ typedef struct {
     uint32_t carry_ns;
 } Sstv;
 
-void sstv_init(Sstv* s, SstvRowCb cb, void* ctx);
+void sstv_init(Sstv* s, const SstvMode* mode, SstvRowCb cb, void* ctx);
 /* Next half period in microseconds, 0 when the picture is finished. */
 uint32_t sstv_next(Sstv* s);
