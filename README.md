@@ -1,8 +1,139 @@
 # Flipper-SSTV
 
+[English](#english) | [Français](#français)
+
+## English
+
+Flipper Zero application that encodes a picture in SSTV (**Robot36**, **Martin**, **Scottie** and **PD** modes) and transmits it in FM with the internal radio (CC1101). No external module needed.
+
+The application's menus are in French. Their English meaning is given under [Usage](#usage).
+
+### Features
+
+- PNG, JPEG or BMP picture of any size, chosen on the SD card and converted automatically, or built-in test card
+- Any frequency the firmware allows, in 1 kHz steps, with three presets: 433.400, 434.000 and 434.500 MHz
+- Power (nominal setting): -30, -20 or -10 dBm
+- Seven modes:
+
+| Mode | Picture | Duration |
+| --- | --- | --- |
+| Robot36 | 320x240 | 37 s |
+| Martin M1 | 320x256 | 115 s |
+| Martin M2 | 320x256 | 59 s |
+| Scottie S1 | 320x256 | 111 s |
+| Scottie S2 | 320x256 | 72 s |
+| PD90 | 320x256 | 91 s |
+| PD120 | 640x496 | 127 s |
+
+PD120 has the best resolution, Robot36 is the fastest.
+
+### Build and install
+
+With [ufbt](https://github.com/flipperdevices/flipperzero-ufbt):
+
+```bash
+pip install ufbt
+```
+
+#### Momentum SDK
+
+The application is compatible with the [Momentum](https://github.com/Next-Flip/Momentum-Firmware) firmware (build checked with `mntm-012`). Download `flipper-z-f7-sdk-mntm-012.zip` from the [mntm-012](https://github.com/Next-Flip/Momentum-Firmware/releases/tag/mntm-012) page, then:
+
+```bash
+ufbt update --local flipper-z-f7-sdk-mntm-012.zip --hw-target f7
+```
+
+Use the SDK of the version installed on your Flipper. Without this step, ufbt uses the SDK of the official firmware (build checked with version 1.5.1).
+
+#### Compile and install
+
+Compile (the `.fap` file is created in `dist/`):
+
+```bash
+ufbt
+```
+
+Install and start it on a Flipper connected over USB:
+
+```bash
+ufbt launch
+```
+
+Without ufbt, copy `sstv_tx.fap` to `apps/Sub-GHz/` on the SD card.
+
+The application then appears in `Apps > Sub-GHz > SSTV TX`.
+
+### Pictures
+
+Copy the picture to the Flipper's SD card, then choose it in the application. It is converted to the size of the mode just before transmitting. The whole picture is shown, with black bars if its proportions differ from those of the mode.
+
+| Format | Limits |
+| --- | --- |
+| PNG | No interlaced PNG. Transparent areas become white. |
+| JPEG | No progressive or CMYK JPEG. |
+| BMP | 24 or 32 bits, uncompressed. |
+
+- Many JPEG files found on the web are progressive: convert them to PNG on a computer. Renaming the file is not enough.
+- The maximum size is 16384 pixels per side, as long as there is enough free memory.
+- The larger the picture, the longer the conversion. Back cancels it.
+- The orientation stored by phones (EXIF) is ignored: a photo may appear rotated.
+
+If a picture is refused, too slow or rotated, prepare it on a computer with ImageMagick (640x496 suits every mode):
+
+```bash
+convert photo.jpg -auto-orient -resize 640x496 image.png
+```
+
+### Usage
+
+| Menu row | Meaning |
+| --- | --- |
+| Image | Picture to send (`mire de test` is the test card) |
+| Mode | SSTV mode and its duration |
+| Freq | Frequency in MHz |
+| Puissance | Power |
+| EMETTRE | Transmit |
+
+| Key | Action |
+| --- | --- |
+| Up / Down | Change row |
+| Left / Right | Change the mode, frequency or power; on the Image row, go back to the test card |
+| OK | Choose a picture, type a frequency, or transmit |
+| Back | Stop the transmission, or quit |
+
+To receive: a receiver set to narrow FM (NFM) on the same frequency, and an SSTV decoder set to the same mode or to automatic.
+
+#### Choosing a frequency
+
+Press OK on the Freq row. Left and Right select a digit, Up and Down change it, OK confirms and Back cancels. The screen shows at once whether transmitting is possible (`Emission possible`), blocked by the firmware (`Bloquee par le firmware`) or outside the Flipper's range (`Hors limites du Flipper`).
+
+| Band | Official firmware | Momentum, default settings |
+| --- | --- | --- |
+| 300 MHz | 300 to 348 MHz | 300 to 350 MHz |
+| 400 MHz | 387 to 464 MHz | 387 to 467.75 MHz |
+| 800-900 MHz | 779 to 928 MHz | 779 to 928 MHz |
+
+These are the limits of the hardware and firmware. The firmware also blocks frequencies that are not allowed in the Flipper's region, and the application follows it.
+
+### Code structure
+
+- `sstv.c`, `sstv.h`: SSTV encoder, no Flipper dependency
+- `convert.c`, `convert.h`: reads PNG, JPEG and BMP pictures and scales them, no Flipper dependency
+- `picojpeg/`: [picojpeg](https://github.com/richgel999/picojpeg) JPEG decoder by Rich Geldreich (public domain)
+- `sstv_tx.c`: user interface and radio transmission
+- `application.fam`: application manifest
+
+### Regulations
+
+Radio transmission is regulated. The application accepting a frequency does not mean you are allowed to use it: many of these frequencies are reserved for other services (emergency, aviation, telephony). In particular, never transmit between 406.0 and 406.1 MHz, which is reserved for distress beacons. Check that the frequency, power and type of transmission are allowed in your country, and whether an amateur radio licence is required.
+
+---
+
+## Français
+
 Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, **Martin**, **Scottie** et **PD**) et l'émet en FM avec la radio interne (CC1101), sans module externe.
 
-## Fonctions
+### Fonctions
 
 - Image PNG, JPEG ou BMP de n'importe quelle taille choisie sur la carte SD et convertie automatiquement, ou mire de test intégrée
 - Fréquence au choix, réglable au kHz près, avec trois préréglages : 433.400, 434.000 et 434.500 MHz
@@ -21,7 +152,7 @@ Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, *
 
 PD120 a la meilleure définition, Robot36 est le plus rapide.
 
-## Compilation et installation
+### Compilation et installation
 
 Avec [ufbt](https://github.com/flipperdevices/flipperzero-ufbt) :
 
@@ -29,7 +160,7 @@ Avec [ufbt](https://github.com/flipperdevices/flipperzero-ufbt) :
 pip install ufbt
 ```
 
-### SDK Momentum
+#### SDK Momentum
 
 L'application est compatible avec le firmware [Momentum](https://github.com/Next-Flip/Momentum-Firmware) (compilation vérifiée avec `mntm-012`). Télécharger `flipper-z-f7-sdk-mntm-012.zip` depuis la page [mntm-012](https://github.com/Next-Flip/Momentum-Firmware/releases/tag/mntm-012), puis :
 
@@ -39,7 +170,7 @@ ufbt update --local flipper-z-f7-sdk-mntm-012.zip --hw-target f7
 
 Prendre le SDK de la version installée sur le Flipper. Sans cette étape, ufbt utilise le SDK du firmware officiel (compilation vérifiée avec la version 1.5.1).
 
-### Compiler et installer
+#### Compiler et installer
 
 Compiler (le fichier `.fap` est créé dans `dist/`) :
 
@@ -57,7 +188,7 @@ Sans ufbt, copier `sstv_tx.fap` dans `apps/Sub-GHz/` sur la carte SD.
 
 L'application apparaît ensuite dans `Apps > Sub-GHz > SSTV TX`.
 
-## Images
+### Images
 
 Copier l'image sur la carte SD du Flipper, puis la choisir dans l'application. Elle est convertie à la taille du mode juste avant l'émission. L'image est affichée en entier, avec des bandes noires si ses proportions ne sont pas celles du mode.
 
@@ -67,6 +198,7 @@ Copier l'image sur la carte SD du Flipper, puis la choisir dans l'application. E
 | JPEG | Pas de JPEG progressif ni CMJN. |
 | BMP | 24 ou 32 bits, non compressé. |
 
+- Beaucoup de JPEG trouvés sur le web sont progressifs : les convertir en PNG sur un ordinateur. Renommer le fichier ne suffit pas.
 - La taille maximale est de 16384 pixels de côté, dans la limite de la mémoire libre.
 - Plus l'image est grande, plus la conversion est longue. Retour l'annule.
 - L'orientation enregistrée par les téléphones (EXIF) est ignorée : une photo peut apparaître tournée.
@@ -77,7 +209,7 @@ Pour une image refusée, trop lente ou tournée, la préparer sur ordinateur ave
 convert photo.jpg -auto-orient -resize 640x496 image.png
 ```
 
-## Utilisation
+### Utilisation
 
 | Touche | Action |
 | --- | --- |
@@ -88,7 +220,7 @@ convert photo.jpg -auto-orient -resize 640x496 image.png
 
 Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquence, et un décodeur SSTV réglé sur le même mode ou en automatique.
 
-### Choisir une fréquence
+#### Choisir une fréquence
 
 Sur la ligne Freq, appuyer sur OK. Gauche et Droite changent de chiffre, Haut et Bas le modifient, OK valide et Retour annule. L'écran indique en direct si l'émission est possible.
 
@@ -100,7 +232,7 @@ Sur la ligne Freq, appuyer sur OK. Gauche et Droite changent de chiffre, Haut et
 
 Ce sont les limites du matériel et du firmware. Le firmware bloque aussi les fréquences interdites dans la région du Flipper, et l'application respecte ce blocage.
 
-## Structure du code
+### Structure du code
 
 - `sstv.c`, `sstv.h` : encodeur SSTV, sans dépendance au Flipper
 - `convert.c`, `convert.h` : lecture des images PNG, JPEG et BMP et mise à la taille, sans dépendance au Flipper
@@ -108,6 +240,6 @@ Ce sont les limites du matériel et du firmware. Le firmware bloque aussi les fr
 - `sstv_tx.c` : interface et émission radio
 - `application.fam` : manifeste de l'application
 
-## Réglementation
+### Réglementation
 
 L'émission radio est réglementée. Le fait que l'application accepte une fréquence ne veut pas dire que son usage est autorisé : beaucoup de ces fréquences sont réservées à d'autres services (secours, aviation, téléphonie). En particulier, ne jamais émettre entre 406.0 et 406.1 MHz, réservé aux balises de détresse. Vérifiez que la fréquence, la puissance et le type d'émission sont autorisés dans votre pays, et si une licence radioamateur est nécessaire.
