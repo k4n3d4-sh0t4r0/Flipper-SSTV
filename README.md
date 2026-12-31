@@ -1,23 +1,25 @@
 # Flipper-SSTV
 
-Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, **Martin** et **Scottie**) et l'émet en FM avec la radio interne (CC1101), sans module externe.
+Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, **Martin**, **Scottie** et **PD**) et l'émet en FM avec la radio interne (CC1101), sans module externe.
 
 ## Fonctions
 
-- Image BMP 320x240 ou 320x256 (24 ou 32 bits, non compressée) choisie sur la carte SD, ou mire de test intégrée
+- Image BMP 320x240, 320x256, 640x480 ou 640x496 (24 ou 32 bits, non compressée) choisie sur la carte SD, ou mire de test intégrée
 - Fréquences : 433.400, 434.000 et 434.500 MHz
 - Puissance (réglage nominal) : -30, -20 ou -10 dBm
-- Cinq modes :
+- Sept modes :
 
-| Mode | Lignes | Durée |
+| Mode | Image | Durée |
 | --- | --- | --- |
-| Robot36 | 240 | 37 s |
-| Martin M1 | 256 | 115 s |
-| Martin M2 | 256 | 59 s |
-| Scottie S1 | 256 | 111 s |
-| Scottie S2 | 256 | 72 s |
+| Robot36 | 320x240 | 37 s |
+| Martin M1 | 320x256 | 115 s |
+| Martin M2 | 320x256 | 59 s |
+| Scottie S1 | 320x256 | 111 s |
+| Scottie S2 | 320x256 | 72 s |
+| PD90 | 320x256 | 91 s |
+| PD120 | 640x496 | 127 s |
 
-Martin M1 et Scottie S1 donnent la meilleure qualité, Robot36 est le plus rapide.
+PD120 a la meilleure définition, Robot36 est le plus rapide.
 
 ## Compilation et installation
 
@@ -65,7 +67,7 @@ convert photo.jpg -resize 320x240^ -gravity center -extent 320x240 -type TrueCol
 
 Copier ensuite `image.bmp` sur la carte SD du Flipper.
 
-En Martin et Scottie, une image de 240 lignes est centrée avec 8 lignes noires en haut et en bas. Pour remplir l'image, remplacer `240` par `256` dans la commande ; en Robot36, 8 lignes sont alors coupées en haut et en bas.
+La commande ci-dessus convient à tous les modes. L'application double ou réduit de moitié les images si leur largeur n'est pas celle du mode, puis les centre : il peut rester une fine bande noire en haut et en bas, ou quelques lignes peuvent être coupées. Pour remplir exactement l'image, remplacer `320x240` (aux deux endroits) par la taille du mode, indiquée dans le tableau. C'est surtout utile en PD120, où une image 320x240 paraît moins nette.
 
 ## Utilisation
 

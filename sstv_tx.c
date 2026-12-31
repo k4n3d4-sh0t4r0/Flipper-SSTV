@@ -27,9 +27,9 @@ typedef struct {
     File* file;
     uint32_t data_offset;
     int bytes_pp;
-    int height; /* of the BMP */
+    int width, height; /* of the BMP */
     bool bottom_up;
-    uint8_t raw[SSTV_W * 4];
+    uint8_t raw[SSTV_MAX_W * 4];
     Sstv sstv;
     int row, mode, freq, power;
     bool sending;
@@ -41,7 +41,7 @@ static void draw(Canvas* canvas, void* ctx) {
     App* app = ctx;
     char line[48];
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 2, 8, "SSTV TX 1.3");
+    canvas_draw_str(canvas, 2, 8, "SSTV TX 1.4");
     canvas_set_font(canvas, FontSecondary);
     const SstvMode* mode = &sstv_modes[app->mode];
     if(app->sending) {
@@ -105,45 +105,70 @@ static bool open_bmp(App* app) {
     app->bytes_pp = bpp / 8;
     app->bottom_up = height > 0;
     app->height = height > 0 ? height : -height;
-    return h[0] == 'B' && h[1] == 'M' && width == SSTV_W &&
-           (app->height == 240 || app->height == 256) &&
+    app->width = width;
+    return h[0] == 'B' && h[1] == 'M' &&
+           ((width == 320 && (app->height == 240 || app->height == 256)) ||
+            (width == 640 && (app->height == 480 || app->height == 496))) &&
            ((bpp == 24 && compression == 0) ||
             (bpp == 32 && (compression == 0 || compression == 3)));
 }
 
+static bool read_file_row(App* app, int y) {
+    size_t stride = app->width * app->bytes_pp;
+    int file_row = app->bottom_up ? app->height - 1 - y : y;
+    return storage_file_seek(app->file, app->data_offset + file_row * stride, true) &&
+           storage_file_read(app->file, app->raw, stride) == stride;
+}
+
+static void test_card_row(int width, int y, uint8_t* rgb) {
+    /* colour bars, grey ramp, then a checkerboard */
+    static const uint8_t bars[8][3] = {
+        {255, 255, 255}, {255, 255, 0}, {0, 255, 255}, {0, 255, 0},
+        {255, 0, 255},   {255, 0, 0},   {0, 0, 255},   {0, 0, 0}};
+    int scale = width / 320;
+    y /= scale;
+    for(int x = 0; x < width; x++) {
+        uint8_t* p = &rgb[x * 3];
+        if(y < 160) {
+            memcpy(p, bars[x * 8 / width], 3);
+        } else {
+            uint8_t v = y < 200 ? x * 255 / (width - 1) :
+                                  ((x / scale / 20 + y / 20) & 1) * 255;
+            p[0] = p[1] = p[2] = v;
+        }
+    }
+}
+
 static bool read_row(void* ctx, int y, uint8_t* rgb) {
     App* app = ctx;
+    const SstvMode* mode = &sstv_modes[app->mode];
+    int width = mode->width;
     if(furi_string_empty(app->path)) {
-        /* colour bars, grey ramp, then a checkerboard */
-        static const uint8_t bars[8][3] = {
-            {255, 255, 255}, {255, 255, 0}, {0, 255, 255}, {0, 255, 0},
-            {255, 0, 255},   {255, 0, 0},   {0, 0, 255},   {0, 0, 0}};
-        for(int x = 0; x < SSTV_W; x++) {
-            uint8_t* p = &rgb[x * 3];
-            if(y < 160) {
-                memcpy(p, bars[x / 40], 3);
-            } else {
-                uint8_t v = y < 200 ? x * 255 / (SSTV_W - 1) : ((x / 20 + y / 20) & 1) * 255;
-                p[0] = p[1] = p[2] = v;
-            }
-        }
+        test_card_row(width, y, rgb);
         return true;
     }
+    bool enlarge = app->width < width, reduce = app->width > width;
+    int height = enlarge ? app->height * 2 : reduce ? app->height / 2 : app->height;
     /* centre the picture: black bands, or cropping, when the heights differ */
-    y += (app->height - sstv_modes[app->mode].height) / 2;
-    if(y < 0 || y >= app->height) {
-        memset(rgb, 0, SSTV_W * 3);
+    y += (height - mode->height) / 2;
+    if(y < 0 || y >= height) {
+        memset(rgb, 0, width * 3);
         return true;
     }
-    size_t stride = SSTV_W * app->bytes_pp;
-    int file_row = app->bottom_up ? app->height - 1 - y : y;
-    if(!storage_file_seek(app->file, app->data_offset + file_row * stride, true)) return false;
-    if(storage_file_read(app->file, app->raw, stride) != stride) return false;
-    for(int x = 0; x < SSTV_W; x++) {
-        const uint8_t* p = &app->raw[x * app->bytes_pp];
-        rgb[x * 3] = p[2];
-        rgb[x * 3 + 1] = p[1];
-        rgb[x * 3 + 2] = p[0];
+    if(!read_file_row(app, enlarge ? y / 2 : reduce ? y * 2 : y)) return false;
+    int bpp = app->bytes_pp;
+    for(int x = 0; x < width; x++) {
+        const uint8_t* p = &app->raw[(enlarge ? x / 2 : reduce ? x * 2 : x) * bpp];
+        for(int c = 0; c < 3; c++) /* the file is in BGR order */
+            rgb[x * 3 + c] = reduce ? (p[2 - c] + p[2 - c + bpp]) / 2 : p[2 - c];
+    }
+    if(reduce) { /* average with the second row */
+        if(!read_file_row(app, y * 2 + 1)) return false;
+        for(int x = 0; x < width; x++) {
+            const uint8_t* p = &app->raw[x * 2 * bpp];
+            for(int c = 0; c < 3; c++)
+                rgb[x * 3 + c] = (rgb[x * 3 + c] + (p[2 - c] + p[2 - c + bpp]) / 2) / 2;
+        }
     }
     return true;
 }
@@ -181,7 +206,7 @@ static void transmit(App* app, ViewPort* view_port) {
         return;
     }
     if(!furi_string_empty(app->path) && !open_bmp(app)) {
-        app->message = "BMP 320x240 ou 256 requis";
+        app->message = "BMP 320x240 ou 640x480";
         storage_file_close(app->file);
         return;
     }

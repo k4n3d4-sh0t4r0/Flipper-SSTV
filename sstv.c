@@ -4,11 +4,13 @@
 #define HALF 500000000ULL /* one half cycle: Hz * ns, where 1e9 is a full cycle */
 
 const SstvMode sstv_modes[SSTV_MODE_COUNT] = {
-    {"Robot36", SstvRobot36, 8, 240, 37, 0},
-    {"Martin M1", SstvMartin, 44, 256, 115, 457600},
-    {"Martin M2", SstvMartin, 40, 256, 59, 228800},
-    {"Scottie S1", SstvScottie, 60, 256, 111, 432000},
-    {"Scottie S2", SstvScottie, 56, 256, 72, 275200},
+    {"Robot36", SstvRobot36, 8, 320, 240, 37, 0},
+    {"Martin M1", SstvMartin, 44, 320, 256, 115, 457600},
+    {"Martin M2", SstvMartin, 40, 320, 256, 59, 228800},
+    {"Scottie S1", SstvScottie, 60, 320, 256, 111, 432000},
+    {"Scottie S2", SstvScottie, 56, 320, 256, 72, 275200},
+    {"PD90", SstvPd, 99, 320, 256, 91, 532000},
+    {"PD120", SstvPd, 95, 640, 496, 127, 190000},
 };
 
 void sstv_init(Sstv* s, const SstvMode* mode, SstvRowCb cb, void* ctx) {
@@ -30,18 +32,20 @@ static int luma(const uint8_t* p) {
     return 16 + (65738 * p[0] + 129057 * p[1] + 25064 * p[2]) / 256000;
 }
 
-/* Chroma averaged over the two rows of the pair and two pixels. */
-static int chroma(const Sstv* s, int x, bool red) {
+/* Chroma averaged over the two rows of the pair and n pixels. */
+static int chroma(const Sstv* s, int x, int n, bool red) {
     int r = 0, g = 0, b = 0;
     for(int row = 0; row < 2; row++) {
-        const uint8_t* p = &s->rgb[row][x * 6];
-        r += p[0] + p[3];
-        g += p[1] + p[4];
-        b += p[2] + p[5];
+        const uint8_t* p = &s->rgb[row][x * n * 3];
+        for(int i = 0; i < n; i++, p += 3) {
+            r += p[0];
+            g += p[1];
+            b += p[2];
+        }
     }
-    r /= 4;
-    g /= 4;
-    b /= 4;
+    r /= 2 * n;
+    g /= 2 * n;
+    b /= 2 * n;
     if(red) return 128 + (112439 * r - 94154 * g - 18285 * b) / 256000;
     return 128 + (-37945 * r - 74494 * g + 112439 * b) / 256000;
 }
@@ -101,9 +105,39 @@ static bool rgb_segment(Sstv* s, uint32_t* freq, uint32_t* ns) {
     } else {
         *freq = level_freq(s->rgb[0][s->px * 3 + step->freq]);
         *ns = s->mode->pixel_ns;
-        if(++s->px == SSTV_W) s->px = 0, s->step++;
+        if(++s->px == s->mode->width) s->px = 0, s->step++;
     }
     if(s->step == RGB_STEPS) s->step = 0, s->line++;
+    return true;
+}
+
+static bool load_pair(Sstv* s) {
+    if(s->row_cb(s->ctx, s->line, s->rgb[0]) && s->row_cb(s->ctx, s->line + 1, s->rgb[1]))
+        return true;
+    s->error = true;
+    return false;
+}
+
+/* One sync for two lines, chroma at full width. */
+static bool pd_segment(Sstv* s, uint32_t* freq, uint32_t* ns) {
+    if(s->step == 0) {
+        if(!load_pair(s)) return false;
+        *freq = 1200, *ns = 20000000, s->step++;
+        return true;
+    }
+    if(s->step == 1) {
+        *freq = 1500, *ns = 2080000, s->step++;
+        return true;
+    }
+    int value;
+    if(s->step == 2 || s->step == 5)
+        value = luma(&s->rgb[s->step == 5][s->px * 3]);
+    else
+        value = chroma(s, s->px, 1, s->step == 3);
+    *freq = level_freq(value);
+    *ns = s->mode->pixel_ns;
+    if(++s->px == s->mode->width) s->px = 0, s->step++;
+    if(s->step == 6) s->step = 0, s->line += 2;
     return true;
 }
 
@@ -114,23 +148,20 @@ static bool next_segment(Sstv* s, uint32_t* freq, uint32_t* ns) {
         return true;
     }
     if(s->line >= s->mode->height) return false;
+    if(s->mode->family == SstvPd) return pd_segment(s, freq, ns);
     if(s->mode->family != SstvRobot36) return rgb_segment(s, freq, ns);
     bool odd = s->line & 1;
     switch(s->step) {
     case 0: /* sync, loading the row pair on even lines */
-        if(!odd && (!s->row_cb(s->ctx, s->line, s->rgb[0]) ||
-                    !s->row_cb(s->ctx, s->line + 1, s->rgb[1]))) {
-            s->error = true;
-            return false;
-        }
+        if(!odd && !load_pair(s)) return false;
         *freq = 1200, *ns = 9000000, s->step++;
         break;
     case 1:
         *freq = 1500, *ns = 3000000, s->step++, s->px = 0;
         break;
     case 2: /* Y: 88 ms */
-        *freq = level_freq(luma(&s->rgb[odd][s->px * 3])), *ns = 88000000 / SSTV_W;
-        if(++s->px == SSTV_W) s->step++;
+        *freq = level_freq(luma(&s->rgb[odd][s->px * 3])), *ns = 88000000 / s->mode->width;
+        if(++s->px == s->mode->width) s->step++;
         break;
     case 3:
         *freq = odd ? 2300 : 1500, *ns = 4500000, s->step++;
@@ -139,8 +170,8 @@ static bool next_segment(Sstv* s, uint32_t* freq, uint32_t* ns) {
         *freq = 1900, *ns = 1500000, s->step++, s->px = 0;
         break;
     default: /* R-Y (even) or B-Y (odd): 44 ms */
-        *freq = level_freq(chroma(s, s->px, !odd)), *ns = 44000000 / (SSTV_W / 2);
-        if(++s->px == SSTV_W / 2) s->step = 0, s->line++;
+        *freq = level_freq(chroma(s, s->px, 2, !odd)), *ns = 44000000 / (s->mode->width / 2);
+        if(++s->px == s->mode->width / 2) s->step = 0, s->line++;
         break;
     }
     return true;
