@@ -17,6 +17,18 @@ Avec [ufbt](https://github.com/flipperdevices/flipperzero-ufbt) :
 pip install ufbt
 ```
 
+### SDK Momentum
+
+L'application est compatible avec le firmware [Momentum](https://github.com/Next-Flip/Momentum-Firmware) (compilation vérifiée avec `mntm-012`). Télécharger `flipper-z-f7-sdk-mntm-012.zip` depuis la page [mntm-012](https://github.com/Next-Flip/Momentum-Firmware/releases/tag/mntm-012), puis :
+
+```bash
+ufbt update --local flipper-z-f7-sdk-mntm-012.zip --hw-target f7
+```
+
+Prendre le SDK de la version installée sur le Flipper. Sans cette étape, ufbt utilise le SDK du firmware officiel (compilation vérifiée avec la version 1.5.1).
+
+### Compiler et installer
+
 Compiler (le fichier `.fap` est créé dans `dist/`) :
 
 ```bash
@@ -28,6 +40,8 @@ Installer et lancer sur le Flipper branché en USB :
 ```bash
 ufbt launch
 ```
+
+Sans ufbt, copier `sstv_tx.fap` dans `apps/Sub-GHz/` sur la carte SD.
 
 L'application apparaît ensuite dans `Apps > Sub-GHz > SSTV TX`.
 
