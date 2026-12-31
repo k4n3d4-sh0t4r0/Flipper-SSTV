@@ -9,7 +9,11 @@
 #include <lib/drivers/cc1101_regs.h>
 #include <stdio.h>
 #include <string.h>
+#include "convert.h"
 #include "sstv.h"
+
+#define CONVERTED_PATH APP_DATA_PATH("image.bmp")
+#define HEAP_RESERVE 8192 /* left to the system during a conversion */
 
 #define QUEUE_LEN 1024
 
@@ -29,9 +33,13 @@ typedef struct {
     FuriStreamBuffer* stream;
     FuriString* path; /* empty: built-in test card */
     File* file;
+    File* converted; /* output of the conversion */
+    int converted_mode; /* mode the converted image is made for, -1: none */
+    ViewPort* view_port;
+    uint32_t last_draw;
+    int percent;
     uint32_t data_offset;
     int bytes_pp;
-    int width, height; /* of the BMP */
     bool bottom_up;
     uint8_t raw[SSTV_MAX_W * 4];
     Sstv sstv;
@@ -40,7 +48,7 @@ typedef struct {
     bool editing;
     uint32_t edit_khz;
     int edit_digit; /* 0 = hundreds of MHz */
-    bool sending;
+    bool sending, converting;
     volatile bool done;
     const char* message;
 } App;
@@ -79,9 +87,17 @@ static void draw(Canvas* canvas, void* ctx) {
         draw_freq_editor(canvas, app);
         return;
     }
-    canvas_draw_str(canvas, 2, 8, "SSTV TX 1.5");
+    canvas_draw_str(canvas, 2, 8, "SSTV TX 1.6");
     canvas_set_font(canvas, FontSecondary);
     const SstvMode* mode = &sstv_modes[app->mode];
+    if(app->converting) {
+        snprintf(line, sizeof(line), "Conversion... %d %%", app->percent);
+        canvas_draw_str(canvas, 2, 31, line);
+        canvas_draw_frame(canvas, 2, 36, 124, 8);
+        canvas_draw_box(canvas, 4, 38, app->percent * 120 / 100, 4);
+        canvas_draw_str(canvas, 2, 60, "Retour : annuler");
+        return;
+    }
     if(app->sending) {
         snprintf(line, sizeof(line), "%s, %u s", mode->name, mode->seconds);
         canvas_draw_str(canvas, 2, 20, line);
@@ -130,11 +146,11 @@ static uint32_t le32(const uint8_t* p) {
     return p[0] | (p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-static bool open_bmp(App* app) {
+/* Opens a BMP that can be sent as it is, already at the size of the mode. */
+static bool open_bmp(App* app, const char* path) {
     uint8_t h[54];
-    if(!storage_file_open(
-           app->file, furi_string_get_cstr(app->path), FSAM_READ, FSOM_OPEN_EXISTING))
-        return false;
+    const SstvMode* mode = &sstv_modes[app->mode];
+    if(!storage_file_open(app->file, path, FSAM_READ, FSOM_OPEN_EXISTING)) return false;
     if(storage_file_read(app->file, h, sizeof(h)) != sizeof(h)) return false;
     int32_t width = le32(h + 18), height = le32(h + 22);
     int bpp = h[28];
@@ -142,20 +158,104 @@ static bool open_bmp(App* app) {
     app->data_offset = le32(h + 10);
     app->bytes_pp = bpp / 8;
     app->bottom_up = height > 0;
-    app->height = height > 0 ? height : -height;
-    app->width = width;
-    return h[0] == 'B' && h[1] == 'M' &&
-           ((width == 320 && (app->height == 240 || app->height == 256)) ||
-            (width == 640 && (app->height == 480 || app->height == 496))) &&
+    return h[0] == 'B' && h[1] == 'M' && width == mode->width &&
+           (height == mode->height || height == -mode->height) &&
            ((bpp == 24 && compression == 0) ||
             (bpp == 32 && (compression == 0 || compression == 3)));
 }
 
-static bool read_file_row(App* app, int y) {
-    size_t stride = app->width * app->bytes_pp;
-    int file_row = app->bottom_up ? app->height - 1 - y : y;
-    return storage_file_seek(app->file, app->data_offset + file_row * stride, true) &&
-           storage_file_read(app->file, app->raw, stride) == stride;
+static size_t convert_read(void* ctx, void* data, size_t size) {
+    App* app = ctx;
+    return storage_file_read(app->file, data, size);
+}
+
+static bool convert_seek(void* ctx, uint32_t position) {
+    App* app = ctx;
+    return storage_file_seek(app->file, position, true);
+}
+
+static bool convert_write(void* ctx, const void* data, size_t size) {
+    App* app = ctx;
+    return storage_file_write(app->converted, data, size) == size;
+}
+
+static bool convert_progress(void* ctx, int percent) {
+    App* app = ctx;
+    app->percent = percent;
+    if(furi_get_tick() - app->last_draw > furi_ms_to_ticks(250)) {
+        app->last_draw = furi_get_tick();
+        view_port_update(app->view_port);
+    }
+    InputEvent event;
+    while(furi_message_queue_get(app->input, &event, 0) == FuriStatusOk)
+        if(event.key == InputKeyBack && event.type == InputTypeShort) return false;
+    return true;
+}
+
+/* malloc stops the Flipper when it fails: check first. */
+static void* convert_alloc(size_t size) {
+    return memmgr_heap_get_max_free_block() < size + HEAP_RESERVE ? NULL : malloc(size);
+}
+
+static const char* const convert_messages[] = {
+    [ConvertOk] = NULL,
+    [ConvertUnsupported] = "Format non pris en charge",
+    [ConvertInterlaced] = "PNG entrelace non gere",
+    [ConvertProgressive] = "JPEG progressif non gere",
+    [ConvertTooBig] = "Image trop grande",
+    [ConvertNoMemory] = "Memoire insuffisante",
+    [ConvertCorrupt] = "Image illisible",
+    [ConvertWriteError] = "Ecriture SD impossible",
+    [ConvertCancelled] = "Conversion annulee",
+};
+
+/* Converts the selected image for the current mode, or only checks its headers.
+   Returns NULL or an error message. */
+static const char* convert(App* app, bool check_only) {
+    const ConvertIo io = {
+        .ctx = app,
+        .read = convert_read,
+        .seek = convert_seek,
+        .write = convert_write,
+        .progress = convert_progress,
+        .alloc = convert_alloc,
+    };
+    ConvertResult result = ConvertCorrupt;
+    if(storage_file_open(
+           app->file, furi_string_get_cstr(app->path), FSAM_READ, FSOM_OPEN_EXISTING)) {
+        if(check_only) {
+            result = convert_check(&io);
+        } else {
+            const SstvMode* mode = &sstv_modes[app->mode];
+            app->percent = 0;
+            app->converting = true;
+            app->converted_mode = -1;
+            view_port_update(app->view_port);
+            result = ConvertWriteError;
+            if(storage_file_open(app->converted, CONVERTED_PATH, FSAM_WRITE, FSOM_CREATE_ALWAYS))
+                result = convert_image(&io, mode->width, mode->height);
+            if(!storage_file_close(app->converted) && result == ConvertOk)
+                result = ConvertWriteError;
+            if(result == ConvertOk) app->converted_mode = app->mode;
+            app->converting = false;
+        }
+    }
+    storage_file_close(app->file);
+    return convert_messages[result];
+}
+
+/* Leaves app->file open on a BMP of the right size. Returns NULL or an error message. */
+static const char* prepare_image(App* app) {
+    if(open_bmp(app, furi_string_get_cstr(app->path))) return NULL;
+    storage_file_close(app->file);
+    if(app->converted_mode != app->mode) {
+        const char* error = convert(app, false);
+        if(error) return error;
+    }
+    if(open_bmp(app, CONVERTED_PATH)) return NULL;
+    storage_file_close(app->file);
+    app->converted_mode = -1;
+    return "Erreur de lecture";
 }
 
 static void test_card_row(int width, int y, uint8_t* rgb) {
@@ -180,33 +280,19 @@ static void test_card_row(int width, int y, uint8_t* rgb) {
 static bool read_row(void* ctx, int y, uint8_t* rgb) {
     App* app = ctx;
     const SstvMode* mode = &sstv_modes[app->mode];
-    int width = mode->width;
     if(furi_string_empty(app->path)) {
-        test_card_row(width, y, rgb);
+        test_card_row(mode->width, y, rgb);
         return true;
     }
-    bool enlarge = app->width < width, reduce = app->width > width;
-    int height = enlarge ? app->height * 2 : reduce ? app->height / 2 : app->height;
-    /* centre the picture: black bands, or cropping, when the heights differ */
-    y += (height - mode->height) / 2;
-    if(y < 0 || y >= height) {
-        memset(rgb, 0, width * 3);
-        return true;
-    }
-    if(!read_file_row(app, enlarge ? y / 2 : reduce ? y * 2 : y)) return false;
-    int bpp = app->bytes_pp;
-    for(int x = 0; x < width; x++) {
-        const uint8_t* p = &app->raw[(enlarge ? x / 2 : reduce ? x * 2 : x) * bpp];
-        for(int c = 0; c < 3; c++) /* the file is in BGR order */
-            rgb[x * 3 + c] = reduce ? (p[2 - c] + p[2 - c + bpp]) / 2 : p[2 - c];
-    }
-    if(reduce) { /* average with the second row */
-        if(!read_file_row(app, y * 2 + 1)) return false;
-        for(int x = 0; x < width; x++) {
-            const uint8_t* p = &app->raw[x * 2 * bpp];
-            for(int c = 0; c < 3; c++)
-                rgb[x * 3 + c] = (rgb[x * 3 + c] + (p[2 - c] + p[2 - c + bpp]) / 2) / 2;
-        }
+    size_t stride = mode->width * app->bytes_pp;
+    int file_row = app->bottom_up ? mode->height - 1 - y : y;
+    if(!storage_file_seek(app->file, app->data_offset + file_row * stride, true)) return false;
+    if(storage_file_read(app->file, app->raw, stride) != stride) return false;
+    for(int x = 0; x < mode->width; x++) {
+        const uint8_t* p = &app->raw[x * app->bytes_pp];
+        rgb[x * 3] = p[2];
+        rgb[x * 3 + 1] = p[1];
+        rgb[x * 3 + 2] = p[0];
     }
     return true;
 }
@@ -237,15 +323,14 @@ static void fill(App* app, bool* level) {
     }
 }
 
-static void transmit(App* app, ViewPort* view_port) {
+static void transmit(App* app) {
     app->message = freq_error(app->khz);
     if(app->message) {
         return;
     }
-    if(!furi_string_empty(app->path) && !open_bmp(app)) {
-        app->message = "BMP 320x240 ou 640x480";
-        storage_file_close(app->file);
-        return;
+    if(!furi_string_empty(app->path)) {
+        app->message = prepare_image(app);
+        if(app->message) return;
     }
 
     /* 2-FSK, 2.38 kHz deviation, with our own output power */
@@ -277,7 +362,6 @@ static void transmit(App* app, ViewPort* view_port) {
 
     if(!app->sstv.error && furi_hal_subghz_start_async_tx(tx_yield, app)) {
         furi_hal_light_set(LightRed, 255);
-        uint32_t last_draw = 0;
         InputEvent event;
         while(!furi_hal_subghz_is_async_tx_complete()) {
             fill(app, &level);
@@ -286,9 +370,9 @@ static void transmit(App* app, ViewPort* view_port) {
                 app->message = "Emission annulee";
                 break;
             }
-            if(furi_get_tick() - last_draw > furi_ms_to_ticks(500)) {
-                last_draw = furi_get_tick();
-                view_port_update(view_port);
+            if(furi_get_tick() - app->last_draw > furi_ms_to_ticks(500)) {
+                app->last_draw = furi_get_tick();
+                view_port_update(app->view_port);
             }
         }
         furi_hal_subghz_stop_async_tx();
@@ -339,15 +423,18 @@ int32_t sstv_tx_app(void* p) {
     App* app = malloc(sizeof(App));
     memset(app, 0, sizeof(App));
     app->khz = freqs[0];
+    app->converted_mode = -1;
     app->input = furi_message_queue_alloc(8, sizeof(InputEvent));
     app->stream =
         furi_stream_buffer_alloc(QUEUE_LEN * sizeof(LevelDuration), sizeof(LevelDuration));
     app->path = furi_string_alloc();
     Storage* storage = furi_record_open(RECORD_STORAGE);
     app->file = storage_file_alloc(storage);
+    app->converted = storage_file_alloc(storage);
     DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
     Gui* gui = furi_record_open(RECORD_GUI);
     ViewPort* view_port = view_port_alloc();
+    app->view_port = view_port;
     view_port_draw_callback_set(view_port, draw, app);
     view_port_input_callback_set(view_port, on_input, app);
     gui_add_view_port(gui, view_port, GuiLayerFullscreen);
@@ -379,18 +466,22 @@ int32_t sstv_tx_app(void* p) {
         if(event.key == InputKeyOk) {
             if(app->row == RowImage) {
                 DialogsFileBrowserOptions options;
-                dialog_file_browser_set_basic_options(&options, ".bmp", NULL);
+                dialog_file_browser_set_basic_options(&options, ".bmp|.png|.jpg|.jpeg", NULL);
                 options.base_path = STORAGE_EXT_PATH_PREFIX;
                 FuriString* picked = furi_string_alloc_set(STORAGE_EXT_PATH_PREFIX);
-                if(dialog_file_browser_show(dialogs, picked, picked, &options))
+                if(dialog_file_browser_show(dialogs, picked, picked, &options)) {
                     furi_string_set(app->path, picked);
+                    app->converted_mode = -1;
+                    app->message = convert(app, true);
+                    if(app->message) furi_string_reset(app->path);
+                }
                 furi_string_free(picked);
             } else if(app->row == RowFreq) {
                 app->edit_khz = app->khz;
                 app->editing = true;
             } else if(app->row == RowSend) {
                 view_port_update(view_port);
-                transmit(app, view_port);
+                transmit(app);
                 furi_message_queue_reset(app->input);
             }
         }
@@ -402,6 +493,8 @@ int32_t sstv_tx_app(void* p) {
     furi_record_close(RECORD_GUI);
     furi_record_close(RECORD_DIALOGS);
     storage_file_free(app->file);
+    storage_file_free(app->converted);
+    storage_simply_remove(storage, CONVERTED_PATH);
     furi_record_close(RECORD_STORAGE);
     furi_string_free(app->path);
     furi_stream_buffer_free(app->stream);

@@ -4,7 +4,7 @@ Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, *
 
 ## Fonctions
 
-- Image BMP 320x240, 320x256, 640x480 ou 640x496 (24 ou 32 bits, non compressée) choisie sur la carte SD, ou mire de test intégrée
+- Image PNG, JPEG ou BMP de n'importe quelle taille choisie sur la carte SD et convertie automatiquement, ou mire de test intégrée
 - Fréquence au choix, réglable au kHz près, avec trois préréglages : 433.400, 434.000 et 434.500 MHz
 - Puissance (réglage nominal) : -30, -20 ou -10 dBm
 - Sept modes :
@@ -57,17 +57,25 @@ Sans ufbt, copier `sstv_tx.fap` dans `apps/Sub-GHz/` sur la carte SD.
 
 L'application apparaît ensuite dans `Apps > Sub-GHz > SSTV TX`.
 
-## Préparer une image
+## Images
 
-Avec ImageMagick :
+Copier l'image sur la carte SD du Flipper, puis la choisir dans l'application. Elle est convertie à la taille du mode juste avant l'émission. L'image est affichée en entier, avec des bandes noires si ses proportions ne sont pas celles du mode.
+
+| Format | Limites |
+| --- | --- |
+| PNG | Pas de PNG entrelacé. Les zones transparentes deviennent blanches. |
+| JPEG | Pas de JPEG progressif ni CMJN. |
+| BMP | 24 ou 32 bits, non compressé. |
+
+- La taille maximale est de 16384 pixels de côté, dans la limite de la mémoire libre.
+- Plus l'image est grande, plus la conversion est longue. Retour l'annule.
+- L'orientation enregistrée par les téléphones (EXIF) est ignorée : une photo peut apparaître tournée.
+
+Pour une image refusée, trop lente ou tournée, la préparer sur ordinateur avec ImageMagick (640x496 convient à tous les modes) :
 
 ```bash
-convert photo.jpg -resize 320x240^ -gravity center -extent 320x240 -type TrueColor BMP3:image.bmp
+convert photo.jpg -auto-orient -resize 640x496 image.png
 ```
-
-Copier ensuite `image.bmp` sur la carte SD du Flipper.
-
-La commande ci-dessus convient à tous les modes. L'application double ou réduit de moitié les images si leur largeur n'est pas celle du mode, puis les centre : il peut rester une fine bande noire en haut et en bas, ou quelques lignes peuvent être coupées. Pour remplir exactement l'image, remplacer `320x240` (aux deux endroits) par la taille du mode, indiquée dans le tableau. C'est surtout utile en PD120, où une image 320x240 paraît moins nette.
 
 ## Utilisation
 
@@ -95,7 +103,9 @@ Ce sont les limites du matériel et du firmware. Le firmware bloque aussi les fr
 ## Structure du code
 
 - `sstv.c`, `sstv.h` : encodeur SSTV, sans dépendance au Flipper
-- `sstv_tx.c` : interface, lecture du BMP et émission radio
+- `convert.c`, `convert.h` : lecture des images PNG, JPEG et BMP et mise à la taille, sans dépendance au Flipper
+- `picojpeg/` : décodeur JPEG [picojpeg](https://github.com/richgel999/picojpeg) de Rich Geldreich (domaine public)
+- `sstv_tx.c` : interface et émission radio
 - `application.fam` : manifeste de l'application
 
 ## Réglementation
