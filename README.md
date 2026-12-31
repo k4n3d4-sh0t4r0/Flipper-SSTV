@@ -5,7 +5,7 @@ Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, *
 ## Fonctions
 
 - Image BMP 320x240, 320x256, 640x480 ou 640x496 (24 ou 32 bits, non compressée) choisie sur la carte SD, ou mire de test intégrée
-- Fréquences : 433.400, 434.000 et 434.500 MHz
+- Fréquence au choix, réglable au kHz près, avec trois préréglages : 433.400, 434.000 et 434.500 MHz
 - Puissance (réglage nominal) : -30, -20 ou -10 dBm
 - Sept modes :
 
@@ -75,10 +75,22 @@ La commande ci-dessus convient à tous les modes. L'application double ou rédui
 | --- | --- |
 | Haut / Bas | Changer de ligne |
 | Gauche / Droite | Changer le mode, la fréquence ou la puissance ; sur la ligne Image, revenir à la mire |
-| OK | Choisir une image, ou émettre |
+| OK | Choisir une image, saisir une fréquence, ou émettre |
 | Retour | Arrêter l'émission, ou quitter |
 
 Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquence, et un décodeur SSTV réglé sur le même mode ou en automatique.
+
+### Choisir une fréquence
+
+Sur la ligne Freq, appuyer sur OK. Gauche et Droite changent de chiffre, Haut et Bas le modifient, OK valide et Retour annule. L'écran indique en direct si l'émission est possible.
+
+| Bande | Firmware officiel | Momentum, par défaut |
+| --- | --- | --- |
+| 300 MHz | 300 à 348 MHz | 300 à 350 MHz |
+| 400 MHz | 387 à 464 MHz | 387 à 467.75 MHz |
+| 800-900 MHz | 779 à 928 MHz | 779 à 928 MHz |
+
+Ce sont les limites du matériel et du firmware. Le firmware bloque aussi les fréquences interdites dans la région du Flipper, et l'application respecte ce blocage.
 
 ## Structure du code
 
@@ -88,4 +100,4 @@ Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquen
 
 ## Réglementation
 
-L'émission radio est réglementée. Vérifiez que la fréquence, la puissance et le type d'émission sont autorisés dans votre pays, et si une licence radioamateur est nécessaire.
+L'émission radio est réglementée. Le fait que l'application accepte une fréquence ne veut pas dire que son usage est autorisé : beaucoup de ces fréquences sont réservées à d'autres services (secours, aviation, téléphonie). En particulier, ne jamais émettre entre 406.0 et 406.1 MHz, réservé aux balises de détresse. Vérifiez que la fréquence, la puissance et le type d'émission sont autorisés dans votre pays, et si une licence radioamateur est nécessaire.
