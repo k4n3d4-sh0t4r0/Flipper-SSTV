@@ -1,0 +1,8 @@
+dist/
+.ufbt/
+.vscode/
+.clangd
+.clang-format
+.editorconfig
+compile_commands.json
+*.fap

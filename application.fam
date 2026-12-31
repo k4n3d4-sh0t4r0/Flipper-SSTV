@@ -1,0 +1,11 @@
+App(
+    appid="sstv_tx",
+    name="SSTV TX",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="sstv_tx_app",
+    requires=["gui", "dialogs", "storage"],
+    stack_size=4 * 1024,
+    fap_category="Sub-GHz",
+    fap_version="1.2",
+    fap_description="Robot36 SSTV transmitter (320x240 BMP)",
+)
