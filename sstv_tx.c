@@ -13,7 +13,7 @@
 #include "convert.h"
 #include "sstv.h"
 
-#define TITLE "SSTV TX 1.10"
+#define TITLE "SSTV TX 1.11"
 #define IMAGES_PATH EXT_PATH("sstv") /* created for the pictures of the user */
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
 #define HEAP_RESERVE 8192 /* left to the system during a conversion */
