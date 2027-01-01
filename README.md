@@ -104,6 +104,8 @@ convert photo.jpg -auto-orient -resize 640x496^ image.png
 
 Any key closes a message.
 
+The framing, mode, frequency and power are saved when transmitting and when quitting, in `apps_data/sstv_tx/settings.txt` on the SD card. Delete this file to go back to the default settings.
+
 To receive: a receiver set to narrow FM (NFM) on the same frequency, and an SSTV decoder set to the same mode or to automatic.
 
 #### Choosing a frequency
@@ -248,6 +250,8 @@ L'application est en anglais :
 | Retour | Arrêter l'émission, ou quitter |
 
 N'importe quelle touche ferme un message.
+
+Le cadrage, le mode, la fréquence et la puissance sont enregistrés à chaque émission et quand on quitte, dans `apps_data/sstv_tx/settings.txt` sur la carte SD. Supprimer ce fichier pour revenir aux réglages de départ.
 
 Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquence, et un décodeur SSTV réglé sur le même mode ou en automatique.
 

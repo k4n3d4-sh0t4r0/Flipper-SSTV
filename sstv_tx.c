@@ -6,6 +6,7 @@
 #include <gui/elements.h>
 #include <dialogs/dialogs.h>
 #include <storage/storage.h>
+#include <flipper_format/flipper_format.h>
 #include <lib/subghz/devices/cc1101_configs.h>
 #include <lib/drivers/cc1101_regs.h>
 #include <stdio.h>
@@ -13,9 +14,12 @@
 #include "convert.h"
 #include "sstv.h"
 
-#define TITLE "SSTV TX 1.11"
+#define TITLE "SSTV TX 1.12"
 #define IMAGES_PATH EXT_PATH("sstv") /* created for the pictures of the user */
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
+#define SETTINGS_PATH APP_DATA_PATH("settings.txt")
+#define SETTINGS_TYPE "SSTV TX settings"
+#define SETTINGS_VERSION 1
 #define HEAP_RESERVE 8192 /* left to the system during a conversion */
 
 #define QUEUE_LEN 1024
@@ -30,9 +34,17 @@ static const uint32_t freqs[] = {433400, 434000, 434500};
 
 /* CC1101 PATABLE values: 300-464 MHz, then 779-928 MHz */
 static const uint8_t pa_values[2][3] = {{0x12, 0x0E, 0x34}, {0x03, 0x17, 0x26}};
-static const char* const pa_names[] = {"-30 dBm", "-20 dBm", "-10 dBm"};
+static const int32_t pa_dbm[] = {-30, -20, -10};
+#define POWER_COUNT ((int)(sizeof(pa_dbm) / sizeof(pa_dbm[0])))
 
 typedef struct {
+    int mode, power;
+    uint32_t khz;
+    bool crop;
+} Settings;
+
+typedef struct {
+    Settings saved; /* as in the settings file */
     FuriMessageQueue* input;
     FuriStreamBuffer* stream;
     FuriString* path; /* empty: built-in test card */
@@ -143,7 +155,7 @@ static void draw(Canvas* canvas, void* ctx) {
                 app->khz / 1000,
                 app->khz % 1000);
         else if(i == RowPower)
-            snprintf(line, sizeof(line), "Power: < %s >", pa_names[app->power]);
+            snprintf(line, sizeof(line), "Power: < %ld dBm >", pa_dbm[app->power]);
         else
             snprintf(line, sizeof(line), "[ TRANSMIT ]");
         if(app->row == i) canvas_draw_str(canvas, 2, y, ">");
@@ -447,6 +459,57 @@ static void edit_freq(App* app, InputKey key) {
     }
 }
 
+static Settings current_settings(const App* app) {
+    return (Settings){
+        .mode = app->mode, .power = app->power, .khz = app->khz, .crop = app->crop};
+}
+
+/* Anything missing or not valid keeps its default value. */
+static void load_settings(App* app, Storage* storage) {
+    FlipperFormat* file = flipper_format_file_alloc(storage);
+    FuriString* type = furi_string_alloc();
+    uint32_t version, value;
+    int32_t dbm;
+    bool crop;
+    if(flipper_format_file_open_existing(file, SETTINGS_PATH) &&
+       flipper_format_read_header(file, type, &version) &&
+       furi_string_equal_str(type, SETTINGS_TYPE) && version == SETTINGS_VERSION) {
+        if(flipper_format_rewind(file) && flipper_format_read_uint32(file, "VIS code", &value, 1))
+            for(int i = 0; i < SSTV_MODE_COUNT; i++)
+                if(sstv_modes[i].vis == value) app->mode = i;
+        if(flipper_format_rewind(file) &&
+           flipper_format_read_uint32(file, "Frequency kHz", &value, 1) && value < 1000000 &&
+           !freq_error(value))
+            app->khz = value;
+        if(flipper_format_rewind(file) && flipper_format_read_int32(file, "Power dBm", &dbm, 1))
+            for(int i = 0; i < POWER_COUNT; i++)
+                if(pa_dbm[i] == dbm) app->power = i;
+        if(flipper_format_rewind(file) && flipper_format_read_bool(file, "Crop", &crop, 1))
+            app->crop = crop;
+    }
+    app->saved = current_settings(app);
+    furi_string_free(type);
+    flipper_format_free(file);
+}
+
+static void save_settings(App* app, Storage* storage) {
+    Settings now = current_settings(app);
+    const Settings* old = &app->saved;
+    if(now.mode == old->mode && now.power == old->power && now.khz == old->khz &&
+       now.crop == old->crop)
+        return;
+    FlipperFormat* file = flipper_format_file_alloc(storage);
+    uint32_t vis = sstv_modes[now.mode].vis;
+    if(flipper_format_file_open_always(file, SETTINGS_PATH) &&
+       flipper_format_write_header_cstr(file, SETTINGS_TYPE, SETTINGS_VERSION) &&
+       flipper_format_write_uint32(file, "VIS code", &vis, 1) &&
+       flipper_format_write_uint32(file, "Frequency kHz", &now.khz, 1) &&
+       flipper_format_write_int32(file, "Power dBm", &pa_dbm[now.power], 1) &&
+       flipper_format_write_bool(file, "Crop", &now.crop, 1))
+        app->saved = now;
+    flipper_format_free(file);
+}
+
 int32_t sstv_tx_app(void* p) {
     UNUSED(p);
     App* app = malloc(sizeof(App));
@@ -460,6 +523,7 @@ int32_t sstv_tx_app(void* p) {
     app->browse = furi_string_alloc_set(IMAGES_PATH);
     Storage* storage = furi_record_open(RECORD_STORAGE);
     storage_simply_mkdir(storage, IMAGES_PATH);
+    load_settings(app, storage);
     app->file = storage_file_alloc(storage);
     app->converted = storage_file_alloc(storage);
     DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
@@ -498,7 +562,7 @@ int32_t sstv_tx_app(void* p) {
             if(app->row == RowMode)
                 app->mode = (app->mode + (right ? 1 : SSTV_MODE_COUNT - 1)) % SSTV_MODE_COUNT;
             if(app->row == RowFreq) app->khz = next_preset(app->khz, right);
-            if(app->row == RowPower) app->power = (app->power + d) % 3;
+            if(app->row == RowPower) app->power = (app->power + d) % POWER_COUNT;
         }
         if(event.key == InputKeyOk) {
             if(app->row == RowImage) {
@@ -518,6 +582,7 @@ int32_t sstv_tx_app(void* p) {
                 app->edit_khz = app->khz;
                 app->editing = true;
             } else if(app->row == RowSend) {
+                save_settings(app, storage);
                 view_port_update(view_port);
                 transmit(app);
                 furi_message_queue_reset(app->input);
@@ -526,6 +591,7 @@ int32_t sstv_tx_app(void* p) {
         view_port_update(view_port);
     }
 
+    save_settings(app, storage);
     gui_remove_view_port(gui, view_port);
     view_port_free(view_port);
     furi_record_close(RECORD_GUI);
