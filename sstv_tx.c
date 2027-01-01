@@ -14,7 +14,7 @@
 #include "convert.h"
 #include "sstv.h"
 
-#define TITLE "SSTV TX 1.12"
+#define TITLE "SSTV TX 1.13"
 #define IMAGES_PATH EXT_PATH("sstv") /* created for the pictures of the user */
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
 #define SETTINGS_PATH APP_DATA_PATH("settings.txt")

@@ -1,3 +1,5 @@
+/* applications are built for size: this file is where the time goes */
+#pragma GCC optimize("O2")
 #include "convert.h"
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +15,7 @@ typedef enum {
 } Format;
 
 /* Huffman decoding table: codes up to FAST_BITS long are looked up directly. */
-#define FAST_BITS 9
+#define FAST_BITS 10
 typedef struct {
     uint16_t fast[1 << FAST_BITS]; /* symbol << 4 | length, 0 when not there */
     uint16_t count[16];
@@ -27,8 +29,8 @@ typedef struct {
     int src_w, src_h;
 
     /* buffered input */
-    uint8_t in[1024];
-    size_t in_pos, in_len;
+    uint8_t in[4096];
+    size_t in_pos, in_len, in_max; /* in_max: bytes to read at once */
     bool eof;
 
     /* scaling: source rows are summed until a row of the picture is complete */
@@ -51,7 +53,7 @@ typedef struct {
     int depth, color;
     int png_bytes; /* per pixel, at least 1 */
     size_t line_size, line_pos;
-    int corner_pos, filter;
+    int filter; /* of the row being read, -1 before it is known */
     uint8_t corner[8]; /* previous row, one pixel to the left */
     uint8_t* line;
     uint8_t palette[256][3];
@@ -75,7 +77,7 @@ static bool fail(Conv* c, ConvertResult result) {
 static int get8(Conv* c) {
     if(c->in_pos == c->in_len) {
         c->in_pos = 0;
-        c->in_len = c->eof ? 0 : c->io->read(c->io->ctx, c->in, sizeof(c->in));
+        c->in_len = c->eof ? 0 : c->io->read(c->io->ctx, c->in, c->in_max);
         if(!c->in_len) {
             c->eof = true;
             return 0;
@@ -257,6 +259,9 @@ static bool bmp_header(Conv* c) {
 static bool bmp_decode(Conv* c) {
     uint32_t stride = (c->src_w * c->bmp_bytes + 3) & ~3;
     c->row = c->first_row; /* the rows above are not read */
+    /* each row starts with a seek: do not read much further than its end */
+    size_t used = (size_t)c->in_w * c->bmp_bytes;
+    if(used < c->in_max) c->in_max = used;
     while(c->in_y < c->in_h) {
         int row = c->bmp_bottom_up ? c->src_h - 1 - c->row : c->row;
         if(!seek(c, c->bmp_offset + row * stride + c->in_x * c->bmp_bytes)) return false;
@@ -369,6 +374,20 @@ static bool huffman_build(Huffman* h, const uint8_t* lengths, int n) {
     return true;
 }
 
+/* Finishes the lookup of a code that is longer than FAST_BITS. */
+static uint32_t long_code(const Huffman* h, uint32_t bits) {
+    int code = 0, first = 0, index = 0;
+    for(int len = 1; len < 16; len++) {
+        code |= (bits >> (len - 1)) & 1;
+        int count = h->count[len];
+        if(code - count < first) return h->symbol[index + code - first] << 4 | len;
+        index += count;
+        first = (first + count) << 1;
+        code <<= 1;
+    }
+    return 0;
+}
+
 static int huffman_get(Conv* c, const Huffman* h) {
     need_bits(c, 15);
     int entry = h->fast[c->bits & ((1 << FAST_BITS) - 1)];
@@ -376,25 +395,51 @@ static int huffman_get(Conv* c, const Huffman* h) {
         drop_bits(c, entry & 15);
         return entry >> 4;
     }
-    int code = 0, first = 0, index = 0;
-    for(int len = 1; len < 16; len++) {
-        code |= (c->bits >> (len - 1)) & 1;
-        int count = h->count[len];
-        if(code - count < first) {
-            drop_bits(c, len);
-            return h->symbol[index + code - first];
-        }
-        index += count;
-        first = (first + count) << 1;
-        code <<= 1;
+    entry = long_code(h, c->bits);
+    if(!entry) {
+        fail(c, ConvertCorrupt);
+        return 256;
     }
-    fail(c, ConvertCorrupt);
-    return 256;
+    drop_bits(c, entry & 15);
+    return entry >> 4;
+}
+
+/* 8-bit RGB, with or without alpha: the usual case. */
+static void rgb_row(Conv* c) {
+    const uint8_t* p = c->line + c->in_x * c->png_bytes;
+    bool alpha = c->color == 6;
+    uint32_t* s = c->sums;
+    int x = 0;
+    for(int m = 0; m < c->mid_w; m++, s += 3) {
+        int end = (m + 1) * c->in_w / c->mid_w;
+        uint32_t r = 0, g = 0, b = 0;
+        if(!alpha) {
+            for(; x < end; x++, p += 3)
+                r += p[0], g += p[1], b += p[2];
+        } else {
+            for(; x < end; x++, p += 4) {
+                int a = p[3];
+                if(a == 255) {
+                    r += p[0], g += p[1], b += p[2];
+                } else {
+                    int white = (255 - a) * 255 + 127;
+                    r += (p[0] * a + white) / 255;
+                    g += (p[1] * a + white) / 255;
+                    b += (p[2] * a + white) / 255;
+                }
+            }
+        }
+        s[0] += r, s[1] += g, s[2] += b;
+    }
 }
 
 static bool png_row(Conv* c) {
     if(!row_used(c)) return end_row(c);
     int depth = c->depth;
+    if(depth == 8 && (c->color == 2 || c->color == 6)) {
+        rgb_row(c);
+        return end_row(c);
+    }
     const uint8_t* p = c->line + (depth < 8 ? 0 : c->in_x * c->png_bytes);
     int step = depth == 16 ? 2 : 1; /* 16 bits: keep the high byte */
     for(int x = 0; x < c->in_w; x++) {
@@ -435,35 +480,72 @@ static bool png_row(Conv* c) {
     return end_row(c);
 }
 
-/* Undo the PNG filters on decompressed bytes, keeping only one row in memory. */
+/* Undo the filter on n bytes of the row, which holds the previous row from pos on. */
+static void unfilter(Conv* c, const uint8_t* data, size_t n) {
+    uint8_t* line = c->line + c->line_pos;
+    size_t bpp = c->png_bytes;
+    if(c->filter == 0) {
+        memcpy(line, data, n);
+        return;
+    }
+    if(c->filter == 2) {
+        size_t i = 0;
+        for(; i + 4 <= n; i += 4) { /* four additions at once, without carries between them */
+            uint32_t a, b;
+            memcpy(&a, line + i, 4);
+            memcpy(&b, data + i, 4);
+            a = ((a & 0x7F7F7F7F) + (b & 0x7F7F7F7F)) ^ ((a ^ b) & 0x80808080);
+            memcpy(line + i, &a, 4);
+        }
+        for(; i < n; i++)
+            line[i] += data[i];
+        return;
+    }
+    /* one channel after the other: what is on the left stays in registers */
+    for(size_t k = 0; k < bpp && k < n; k++) {
+        size_t channel = (c->line_pos + k) % bpp;
+        int left = c->line_pos + k >= bpp ? line[(int)k - (int)bpp] : 0;
+        if(c->filter == 1) {
+            for(size_t i = k; i < n; i += bpp)
+                line[i] = left = (left + data[i]) & 255;
+        } else if(c->filter == 3) {
+            for(size_t i = k; i < n; i += bpp)
+                line[i] = left = ((left + line[i]) / 2 + data[i]) & 255;
+        } else {
+            int corner = c->corner[channel];
+            for(size_t i = k; i < n; i += bpp) {
+                int up = line[i];
+                int pa = up - corner, pb = left - corner, pc = pa + pb;
+                if(pa < 0) pa = -pa;
+                if(pb < 0) pb = -pb;
+                if(pc < 0) pc = -pc;
+                int predicted = pa <= pb && pa <= pc ? left : pb <= pc ? up : corner;
+                line[i] = left = (predicted + data[i]) & 255;
+                corner = up;
+            }
+            c->corner[channel] = corner;
+        }
+    }
+}
+
+/* Takes decompressed bytes, keeping only one row in memory. */
 static bool png_unfilter(Conv* c, const uint8_t* data, uint32_t size) {
-    for(uint32_t n = 0; n < size && c->in_y < c->in_h; n++) {
+    while(size && c->in_y < c->in_h) {
         if(c->filter < 0) {
-            c->filter = data[n];
+            c->filter = *data++;
+            size--;
             if(c->filter > 4) return fail(c, ConvertCorrupt);
             memset(c->corner, 0, sizeof(c->corner));
-            c->line_pos = c->corner_pos = 0;
+            c->line_pos = 0;
             continue;
         }
-        size_t i = c->line_pos;
-        int up = c->line[i];
-        int left = i >= (size_t)c->png_bytes ? c->line[i - c->png_bytes] : 0;
-        int corner = c->corner[c->corner_pos];
-        int predicted = 0;
-        if(c->filter == 1) {
-            predicted = left;
-        } else if(c->filter == 2) {
-            predicted = up;
-        } else if(c->filter == 3) {
-            predicted = (left + up) / 2;
-        } else if(c->filter == 4) {
-            int pa = abs(up - corner), pb = abs(left - corner), pc = abs(left + up - 2 * corner);
-            predicted = pa <= pb && pa <= pc ? left : pb <= pc ? up : corner;
-        }
-        c->line[i] = data[n] + predicted;
-        c->corner[c->corner_pos] = up;
-        if(++c->corner_pos == c->png_bytes) c->corner_pos = 0;
-        if(++c->line_pos == c->line_size) {
+        size_t n = c->line_size - c->line_pos;
+        if(n > size) n = size;
+        unfilter(c, data, n);
+        data += n;
+        size -= n;
+        c->line_pos += n;
+        if(c->line_pos == c->line_size) {
             c->filter = -1;
             if(!png_row(c)) return false;
         }
@@ -523,16 +605,117 @@ static void fixed_tables(Conv* c) {
     huffman_build(&c->dist, lengths, 30);
 }
 
+static const uint16_t len_base[29] = {3,  4,  5,  6,  7,  8,  9,  10,  11,  13,
+                                      15, 17, 19, 23, 27, 31, 35, 43,  51,  59,
+                                      67, 83, 99, 115, 131, 163, 195, 227, 258};
+static const uint8_t len_extra[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2,
+                                      2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
+static const uint16_t dist_base[30] = {
+    1,   2,   3,   4,   5,   7,    9,    13,   17,   25,   33,   49,   65,    97,    129,
+    193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
+
+/* Decodes while there is plenty of input and room in the window, so that neither has to be
+   checked for each bit. Stops before anything unusual, which the caller then handles. */
+static void inflate_fast(Conv* c) {
+    /* most bytes written in one turn, a literal and a match, plus one: the window must never
+       be left full, because emptying it is up to put_byte */
+    const uint32_t room = 1 + 258 + 1;
+    size_t available = c->in_len - c->in_pos;
+    if(available > c->chunk_left) available = c->chunk_left;
+    if(available < 16 || c->window_size - c->window_pos < room || c->bit_count > 31) return;
+    const uint8_t* in = c->in + c->in_pos;
+    const uint8_t* const in_start = in;
+    const uint8_t* const in_end = in + available - 12; /* at most 3 refills per symbol */
+    uint8_t* const window = c->window;
+    const uint32_t mask = c->window_size - 1, out_end = c->window_size - room;
+    uint32_t out = c->window_pos, bits = c->bits;
+    int count = c->bit_count;
+    const Huffman *lit = &c->lit, *dist = &c->dist;
+
+/* At least 24 bits. The bits above count are already those of the next bytes. */
+#define REFILL()                         \
+    do {                                 \
+        uint32_t word;                   \
+        memcpy(&word, in, 4);            \
+        bits |= word << count;           \
+        in += (31 - count) >> 3;         \
+        count |= 24;                     \
+    } while(0)
+#define DROP(n) (bits >>= (n), count -= (n))
+
+    while(in < in_end && out <= out_end) {
+        REFILL();
+        uint32_t entry = lit->fast[bits & ((1 << FAST_BITS) - 1)];
+        /* a second literal often fits in the same bits */
+        if(entry && entry < 256 << 4) {
+            DROP(entry & 15);
+            window[out++] = entry >> 4;
+            entry = lit->fast[bits & ((1 << FAST_BITS) - 1)];
+            if(entry && entry < 256 << 4) {
+                DROP(entry & 15);
+                window[out++] = entry >> 4;
+                continue;
+            }
+            REFILL();
+        }
+        if(!entry) entry = long_code(lit, bits);
+        uint32_t symbol = entry >> 4;
+        if(!entry || symbol == 256 || symbol > 285) break; /* not consumed */
+        if(symbol < 256) {
+            DROP(entry & 15);
+            window[out++] = symbol;
+            continue;
+        }
+        /* a whole match, or nothing: on an error the caller decodes it again and reports it */
+        const uint8_t* saved_in = in;
+        uint32_t saved_bits = bits;
+        int saved_count = count;
+        DROP(entry & 15);
+        symbol -= 257;
+        uint32_t length = len_base[symbol] + (bits & ((1u << len_extra[symbol]) - 1));
+        DROP(len_extra[symbol]);
+        REFILL();
+        entry = dist->fast[bits & ((1 << FAST_BITS) - 1)];
+        if(!entry) entry = long_code(dist, bits);
+        symbol = entry >> 4;
+        uint32_t distance = 0;
+        if(entry && symbol < 30) {
+            DROP(entry & 15);
+            REFILL();
+            int extra = symbol < 2 ? 0 : symbol / 2 - 1;
+            distance = dist_base[symbol] + (bits & ((1u << extra) - 1));
+            DROP(extra);
+        }
+        if(!distance || distance > (c->window_full ? c->window_size : out)) {
+            in = saved_in;
+            bits = saved_bits;
+            count = saved_count;
+            break;
+        }
+        uint32_t from = (out - distance) & mask;
+        if(from + length <= c->window_size) {
+            const uint8_t* source = window + from;
+            uint8_t* target = window + out;
+            out += length;
+            while(length--)
+                *target++ = *source++;
+        } else {
+            while(length--)
+                window[out++] = window[from++ & mask];
+        }
+    }
+#undef REFILL
+#undef DROP
+    c->bits = bits & ((1u << count) - 1);
+    c->bit_count = count;
+    c->window_pos = out;
+    c->in_pos += in - in_start;
+    c->chunk_left -= in - in_start;
+}
+
 static bool inflate_codes(Conv* c) {
-    static const uint16_t len_base[29] = {3,  4,  5,  6,  7,  8,  9,  10,  11,  13,
-                                          15, 17, 19, 23, 27, 31, 35, 43,  51,  59,
-                                          67, 83, 99, 115, 131, 163, 195, 227, 258};
-    static const uint8_t len_extra[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2,
-                                          2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
-    static const uint16_t dist_base[30] = {
-        1,   2,   3,   4,   5,   7,    9,    13,   17,   25,   33,   49,   65,    97,    129,
-        193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
     while(true) {
+        inflate_fast(c);
         int symbol = huffman_get(c, &c->lit);
         if(c->result != ConvertOk) return false;
         if(symbol < 256) {
@@ -711,6 +894,7 @@ static ConvertResult run(const ConvertIo* io, int width, int height, bool crop, 
     if(!c) return ConvertNoMemory;
     memset(c, 0, sizeof(*c));
     c->io = io;
+    c->in_max = sizeof(c->in);
     pjpeg_image_info_t info;
     if(open_image(c, &info) && !check_only) {
         fit(c, width, height, crop);
