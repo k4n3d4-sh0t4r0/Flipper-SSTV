@@ -4,6 +4,8 @@
 #include <furi_hal.h>
 #include <gui/gui.h>
 #include <gui/elements.h>
+#include <gui/view_holder.h>
+#include <gui/modules/text_input.h>
 #include <dialogs/dialogs.h>
 #include <storage/storage.h>
 #include <flipper_format/flipper_format.h>
@@ -12,9 +14,10 @@
 #include <stdio.h>
 #include <string.h>
 #include "convert.h"
+#include "overlay.h"
 #include "sstv.h"
 
-#define TITLE "SSTV TX 1.14"
+#define TITLE "SSTV TX 1.15"
 #define IMAGES_PATH EXT_PATH("sstv") /* created for the pictures of the user */
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
 #define SETTINGS_PATH APP_DATA_PATH("settings.txt")
@@ -24,7 +27,7 @@
 
 #define QUEUE_LEN 1024
 
-enum { RowImage, RowFraming, RowMode, RowFreq, RowPower, RowSend, RowCount };
+enum { RowImage, RowFraming, RowText, RowMode, RowFreq, RowPower, RowSend, RowCount };
 #define VISIBLE_ROWS 4
 
 /* Presets in kHz, in increasing order. Any other frequency can be typed in. */
@@ -35,12 +38,15 @@ static const uint32_t freqs[] = {433400, 434000, 434500};
 /* CC1101 PATABLE values: 300-464 MHz, then 779-928 MHz */
 static const uint8_t pa_values[2][3] = {{0x12, 0x0E, 0x34}, {0x03, 0x17, 0x26}};
 static const int32_t pa_dbm[] = {-30, -20, -10};
+static const char* const position_names[OverlayCount] = {"Off", "Top", "Bottom"};
 #define POWER_COUNT ((int)(sizeof(pa_dbm) / sizeof(pa_dbm[0])))
 
 typedef struct {
     int mode, power;
     uint32_t khz;
     bool crop;
+    int text_position;
+    char text[OVERLAY_MAX + 1];
 } Settings;
 
 typedef struct {
@@ -54,6 +60,8 @@ typedef struct {
     int converted_mode; /* mode the converted image is made for, -1: none */
     bool converted_crop;
     bool crop; /* fill the picture, instead of showing all of the image */
+    int text_position;
+    char text[OVERLAY_MAX + 1]; /* written over the picture */
     ViewPort* view_port;
     uint32_t last_draw;
     int percent;
@@ -145,6 +153,13 @@ static void draw(Canvas* canvas, void* ctx) {
             snprintf(line, sizeof(line), "Image: %.30s", name);
         else if(i == RowFraming)
             snprintf(line, sizeof(line), "Framing: < %s >", app->crop ? "Crop" : "Fit");
+        else if(i == RowText)
+            snprintf(
+                line,
+                sizeof(line),
+                "Text: < %s > %s",
+                position_names[app->text_position],
+                app->text_position == OverlayOff ? "" : app->text);
         else if(i == RowMode)
             snprintf(line, sizeof(line), "Mode: < %s > %u s", mode->name, mode->seconds);
         else if(i == RowFreq)
@@ -159,7 +174,7 @@ static void draw(Canvas* canvas, void* ctx) {
         else
             snprintf(line, sizeof(line), "[ TRANSMIT ]");
         if(app->row == i) canvas_draw_str(canvas, 2, y, ">");
-        /* long file names must not reach the scrollbar */
+        /* long names and texts must not reach the scrollbar */
         while(canvas_string_width(canvas, line) > 112)
             line[strlen(line) - 1] = 0;
         canvas_draw_str(canvas, 10, y, line);
@@ -318,7 +333,7 @@ static void test_card_row(int width, int y, uint8_t* rgb) {
     }
 }
 
-static bool read_row(void* ctx, int y, uint8_t* rgb) {
+static bool read_image_row(void* ctx, int y, uint8_t* rgb) {
     App* app = ctx;
     const SstvMode* mode = &sstv_modes[app->mode];
     if(furi_string_empty(app->path)) {
@@ -335,6 +350,14 @@ static bool read_row(void* ctx, int y, uint8_t* rgb) {
         rgb[x * 3 + 1] = p[1];
         rgb[x * 3 + 2] = p[0];
     }
+    return true;
+}
+
+static bool read_row(void* ctx, int y, uint8_t* rgb) {
+    App* app = ctx;
+    const SstvMode* mode = &sstv_modes[app->mode];
+    if(!read_image_row(ctx, y, rgb)) return false;
+    overlay_row(app->text, app->text_position, mode->width, mode->height, y, rgb);
     return true;
 }
 
@@ -460,8 +483,15 @@ static void edit_freq(App* app, InputKey key) {
 }
 
 static Settings current_settings(const App* app) {
-    return (Settings){
-        .mode = app->mode, .power = app->power, .khz = app->khz, .crop = app->crop};
+    Settings settings = {
+        .mode = app->mode,
+        .power = app->power,
+        .khz = app->khz,
+        .crop = app->crop,
+        .text_position = app->text_position,
+    };
+    strcpy(settings.text, app->text);
+    return settings;
 }
 
 /* Anything missing or not valid keeps its default value. */
@@ -486,6 +516,13 @@ static void load_settings(App* app, Storage* storage) {
                 if(pa_dbm[i] == dbm) app->power = i;
         if(flipper_format_rewind(file) && flipper_format_read_bool(file, "Crop", &crop, 1))
             app->crop = crop;
+        if(flipper_format_rewind(file) && flipper_format_read_string(file, "Text", type)) {
+            strncpy(app->text, furi_string_get_cstr(type), OVERLAY_MAX);
+            if(flipper_format_rewind(file) &&
+               flipper_format_read_uint32(file, "Text position", &value, 1) &&
+               value < OverlayCount && app->text[0])
+                app->text_position = value;
+        }
     }
     app->saved = current_settings(app);
     furi_string_free(type);
@@ -496,18 +533,64 @@ static void save_settings(App* app, Storage* storage) {
     Settings now = current_settings(app);
     const Settings* old = &app->saved;
     if(now.mode == old->mode && now.power == old->power && now.khz == old->khz &&
-       now.crop == old->crop)
+       now.crop == old->crop && now.text_position == old->text_position &&
+       !strcmp(now.text, old->text))
         return;
     FlipperFormat* file = flipper_format_file_alloc(storage);
-    uint32_t vis = sstv_modes[now.mode].vis;
+    uint32_t vis = sstv_modes[now.mode].vis, position = now.text_position;
     if(flipper_format_file_open_always(file, SETTINGS_PATH) &&
        flipper_format_write_header_cstr(file, SETTINGS_TYPE, SETTINGS_VERSION) &&
        flipper_format_write_uint32(file, "VIS code", &vis, 1) &&
        flipper_format_write_uint32(file, "Frequency kHz", &now.khz, 1) &&
        flipper_format_write_int32(file, "Power dBm", &pa_dbm[now.power], 1) &&
-       flipper_format_write_bool(file, "Crop", &now.crop, 1))
+       flipper_format_write_bool(file, "Crop", &now.crop, 1) &&
+       flipper_format_write_uint32(file, "Text position", &position, 1) &&
+       (!now.text[0] || flipper_format_write_string_cstr(file, "Text", now.text)))
         app->saved = now;
     flipper_format_free(file);
+}
+
+typedef struct {
+    FuriSemaphore* closed;
+    bool accepted;
+} Keyboard;
+
+static void keyboard_accept(void* ctx) {
+    Keyboard* keyboard = ctx;
+    keyboard->accepted = true;
+    furi_semaphore_release(keyboard->closed);
+}
+
+static void keyboard_cancel(void* ctx) {
+    Keyboard* keyboard = ctx;
+    furi_semaphore_release(keyboard->closed);
+}
+
+/* Opens the keyboard of the firmware on top of the application, and waits for it. */
+static void edit_text(App* app, Gui* gui) {
+    char text[OVERLAY_MAX + 1]; /* changed while typing, even when cancelled in the end */
+    strcpy(text, app->text);
+    Keyboard keyboard = {.closed = furi_semaphore_alloc(1, 0), .accepted = false};
+    TextInput* input = text_input_alloc();
+    text_input_set_header_text(input, "Callsign or text");
+    text_input_set_minimum_length(input, 0);
+    text_input_set_result_callback(
+        input, keyboard_accept, &keyboard, text, sizeof(text), false);
+    ViewHolder* holder = view_holder_alloc();
+    view_holder_attach_to_gui(holder, gui);
+    view_holder_set_back_callback(holder, keyboard_cancel, &keyboard);
+    view_holder_set_view(holder, text_input_get_view(input));
+    furi_semaphore_acquire(keyboard.closed, FuriWaitForever);
+    view_holder_set_view(holder, NULL);
+    view_holder_free(holder);
+    text_input_free(input);
+    furi_semaphore_free(keyboard.closed);
+    if(!keyboard.accepted) return;
+    strcpy(app->text, text);
+    if(!text[0])
+        app->text_position = OverlayOff;
+    else if(app->text_position == OverlayOff)
+        app->text_position = OverlayTop;
 }
 
 int32_t sstv_tx_app(void* p) {
@@ -559,6 +642,13 @@ int32_t sstv_tx_app(void* p) {
             int d = right ? 1 : 2;
             if(app->row == RowImage) furi_string_reset(app->path); /* back to test card */
             if(app->row == RowFraming) app->crop = !app->crop;
+            if(app->row == RowText) {
+                if(app->text[0])
+                    app->text_position =
+                        (app->text_position + (right ? 1 : OverlayCount - 1)) % OverlayCount;
+                else
+                    app->message = "Press OK to type a text";
+            }
             if(app->row == RowMode)
                 app->mode = (app->mode + (right ? 1 : SSTV_MODE_COUNT - 1)) % SSTV_MODE_COUNT;
             if(app->row == RowFreq) app->khz = next_preset(app->khz, right);
@@ -578,6 +668,8 @@ int32_t sstv_tx_app(void* p) {
                     if(app->message) furi_string_reset(app->path);
                 }
                 furi_string_free(picked);
+            } else if(app->row == RowText) {
+                edit_text(app, gui);
             } else if(app->row == RowFreq) {
                 app->edit_khz = app->khz;
                 app->editing = true;

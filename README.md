@@ -10,6 +10,7 @@ Flipper Zero application that encodes a picture in SSTV (**Robot36**, **Martin**
 
 - PNG, JPEG or BMP picture of any size, chosen on the SD card and converted automatically, or built-in test card
 - Any frequency the firmware allows, in 1 kHz steps, with three presets: 433.400, 434.000 and 434.500 MHz
+- Callsign or short text written over the picture
 - Power (nominal setting): -30, -20 or -10 dBm
 - Seven modes:
 
@@ -94,18 +95,24 @@ To use it with `Crop`, add `^` so that the picture stays large enough to fill th
 convert photo.jpg -auto-orient -resize 640x496^ image.png
 ```
 
+### Callsign or text
+
+On the Text row, OK opens the keyboard: type up to 20 characters, then choose SAVE. Left and Right place the text at the `Top` or `Bottom` of the picture, or hide it (`Off`) without erasing it. To erase it, save an empty text.
+
+The text is white with a black outline, so that it stays readable on any picture. It is added while transmitting: the picture file is not changed, and changing the text does not require a new conversion.
+
 ### Usage
 
 | Key | Action |
 | --- | --- |
 | Up / Down | Change row; the menu scrolls, and Up on the first row goes straight to TRANSMIT |
-| Left / Right | Change the framing, mode, frequency or power; on the Image row, go back to the test card |
-| OK | Choose a picture, type a frequency, or transmit |
+| Left / Right | Change the framing, text position, mode, frequency or power; on the Image row, go back to the test card |
+| OK | Choose a picture, type a text or a frequency, or transmit |
 | Back | Stop the transmission, or quit |
 
 Any key closes a message.
 
-The framing, mode, frequency and power are saved when transmitting and when quitting, in `apps_data/sstv_tx/settings.txt` on the SD card. Delete this file to go back to the default settings.
+The framing, text, mode, frequency and power are saved when transmitting and when quitting, in `apps_data/sstv_tx/settings.txt` on the SD card. Delete this file to go back to the default settings.
 
 To receive: a receiver set to narrow FM (NFM) on the same frequency, and an SSTV decoder set to the same mode or to automatic.
 
@@ -125,6 +132,7 @@ These are the limits of the hardware and firmware. The firmware also blocks freq
 
 - `sstv.c`, `sstv.h`: SSTV encoder, no Flipper dependency
 - `convert.c`, `convert.h`: reads PNG, JPEG and BMP pictures and scales them, no Flipper dependency
+- `overlay.c`, `overlay.h`: writes the text over the picture, no Flipper dependency
 - `picojpeg/`: [picojpeg](https://github.com/richgel999/picojpeg) JPEG decoder by Rich Geldreich (public domain)
 - `sstv_tx.c`: user interface and radio transmission
 - `application.fam`: application manifest
@@ -147,6 +155,7 @@ Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, *
 
 - Image PNG, JPEG ou BMP de n'importe quelle taille choisie sur la carte SD et convertie automatiquement, ou mire de test intégrée
 - Fréquence au choix, réglable au kHz près, avec trois préréglages : 433.400, 434.000 et 434.500 MHz
+- Indicatif ou court texte écrit sur l'image
 - Puissance (réglage nominal) : -30, -20 ou -10 dBm
 - Sept modes :
 
@@ -231,6 +240,12 @@ Pour l'utiliser avec `Crop`, ajouter `^` afin que l'image reste assez grande pou
 convert photo.jpg -auto-orient -resize 640x496^ image.png
 ```
 
+### Indicatif ou texte
+
+Sur la ligne Text, OK ouvre le clavier : saisir jusqu'à 20 caractères, puis choisir SAVE. Gauche et Droite placent le texte en haut (`Top`) ou en bas (`Bottom`) de l'image, ou le masquent (`Off`) sans l'effacer. Pour l'effacer, enregistrer un texte vide.
+
+Le texte est blanc avec un contour noir, pour rester lisible sur toutes les images. Il est ajouté pendant l'émission : le fichier de l'image n'est pas modifié, et changer le texte ne demande pas de nouvelle conversion.
+
 ### Utilisation
 
 L'application est en anglais :
@@ -239,6 +254,7 @@ L'application est en anglais :
 | --- | --- |
 | Image | Image à envoyer (`test card` : mire de test) |
 | Framing | Cadrage : `Fit` (image entière) ou `Crop` (cadre rempli) |
+| Text | Texte ajouté sur l'image : `Off` (masqué), `Top` (en haut) ou `Bottom` (en bas) |
 | Mode | Mode SSTV et sa durée |
 | Freq | Fréquence en MHz |
 | Power | Puissance |
@@ -247,13 +263,13 @@ L'application est en anglais :
 | Touche | Action |
 | --- | --- |
 | Haut / Bas | Changer de ligne ; le menu défile, et Haut sur la première ligne mène directement à TRANSMIT |
-| Gauche / Droite | Changer le cadrage, le mode, la fréquence ou la puissance ; sur la ligne Image, revenir à la mire |
-| OK | Choisir une image, saisir une fréquence, ou émettre |
+| Gauche / Droite | Changer le cadrage, la position du texte, le mode, la fréquence ou la puissance ; sur la ligne Image, revenir à la mire |
+| OK | Choisir une image, saisir un texte ou une fréquence, ou émettre |
 | Retour | Arrêter l'émission, ou quitter |
 
 N'importe quelle touche ferme un message.
 
-Le cadrage, le mode, la fréquence et la puissance sont enregistrés à chaque émission et quand on quitte, dans `apps_data/sstv_tx/settings.txt` sur la carte SD. Supprimer ce fichier pour revenir aux réglages de départ.
+Le cadrage, le texte, le mode, la fréquence et la puissance sont enregistrés à chaque émission et quand on quitte, dans `apps_data/sstv_tx/settings.txt` sur la carte SD. Supprimer ce fichier pour revenir aux réglages de départ.
 
 Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquence, et un décodeur SSTV réglé sur le même mode ou en automatique.
 
@@ -273,6 +289,7 @@ Ce sont les limites du matériel et du firmware. Le firmware bloque aussi les fr
 
 - `sstv.c`, `sstv.h` : encodeur SSTV, sans dépendance au Flipper
 - `convert.c`, `convert.h` : lecture des images PNG, JPEG et BMP et mise à la taille, sans dépendance au Flipper
+- `overlay.c`, `overlay.h` : écriture du texte sur l'image, sans dépendance au Flipper
 - `picojpeg/` : décodeur JPEG [picojpeg](https://github.com/richgel999/picojpeg) de Rich Geldreich (domaine public)
 - `sstv_tx.c` : interface et émission radio
 - `application.fam` : manifeste de l'application
