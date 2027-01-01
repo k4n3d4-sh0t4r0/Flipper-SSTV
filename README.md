@@ -63,7 +63,9 @@ The application then appears in `Apps > Sub-GHz > SSTV TX`.
 
 ### Pictures
 
-Copy the picture to the Flipper's SD card, then choose it in the application. It is converted to the size of the mode just before transmitting. Its proportions are always kept. The Framing row sets what happens when they differ from those of the mode:
+Copy your pictures to the `sstv` folder of the SD card (`SD Card/sstv` in qFlipper). The application creates it the first time it starts, and its file browser opens there. Pictures stored elsewhere on the card can still be chosen: press Left in the browser to go up to the other folders.
+
+Choose a picture in the application. It is converted to the size of the mode just before transmitting. Its proportions are always kept. The Framing row sets what happens when they differ from those of the mode:
 
 - `Fit` (default): the whole picture is shown, with black bars
 - `Crop`: the picture fills the frame, and what sticks out is cut equally on both sides
@@ -195,7 +197,9 @@ L'application apparaît ensuite dans `Apps > Sub-GHz > SSTV TX`.
 
 ### Images
 
-Copier l'image sur la carte SD du Flipper, puis la choisir dans l'application. Elle est convertie à la taille du mode juste avant l'émission. Ses proportions sont toujours gardées. La ligne Framing règle ce qui se passe quand elles ne sont pas celles du mode :
+Copier les images dans le dossier `sstv` de la carte SD (`SD Card/sstv` dans qFlipper). L'application le crée à son premier lancement, et son sélecteur de fichiers s'ouvre dedans. Les images rangées ailleurs sur la carte restent accessibles : appuyer sur Gauche dans le sélecteur pour remonter aux autres dossiers.
+
+Choisir une image dans l'application. Elle est convertie à la taille du mode juste avant l'émission. Ses proportions sont toujours gardées. La ligne Framing règle ce qui se passe quand elles ne sont pas celles du mode :
 
 - `Fit` (par défaut) : l'image est affichée en entier, avec des bandes noires
 - `Crop` : l'image remplit tout le cadre, et ce qui dépasse est coupé également des deux côtés

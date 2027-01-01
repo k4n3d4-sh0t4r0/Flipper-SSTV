@@ -13,7 +13,8 @@
 #include "convert.h"
 #include "sstv.h"
 
-#define TITLE "SSTV TX 1.9"
+#define TITLE "SSTV TX 1.10"
+#define IMAGES_PATH EXT_PATH("sstv") /* created for the pictures of the user */
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
 #define HEAP_RESERVE 8192 /* left to the system during a conversion */
 
@@ -35,6 +36,7 @@ typedef struct {
     FuriMessageQueue* input;
     FuriStreamBuffer* stream;
     FuriString* path; /* empty: built-in test card */
+    FuriString* browse; /* where the file browser opens: folder or last picture */
     File* file;
     File* converted; /* output of the conversion */
     int converted_mode; /* mode the converted image is made for, -1: none */
@@ -455,7 +457,9 @@ int32_t sstv_tx_app(void* p) {
     app->stream =
         furi_stream_buffer_alloc(QUEUE_LEN * sizeof(LevelDuration), sizeof(LevelDuration));
     app->path = furi_string_alloc();
+    app->browse = furi_string_alloc_set(IMAGES_PATH);
     Storage* storage = furi_record_open(RECORD_STORAGE);
+    storage_simply_mkdir(storage, IMAGES_PATH);
     app->file = storage_file_alloc(storage);
     app->converted = storage_file_alloc(storage);
     DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
@@ -501,9 +505,10 @@ int32_t sstv_tx_app(void* p) {
                 DialogsFileBrowserOptions options;
                 dialog_file_browser_set_basic_options(&options, ".bmp|.png|.jpg|.jpeg", NULL);
                 options.base_path = STORAGE_EXT_PATH_PREFIX;
-                FuriString* picked = furi_string_alloc_set(STORAGE_EXT_PATH_PREFIX);
-                if(dialog_file_browser_show(dialogs, picked, picked, &options)) {
+                FuriString* picked = furi_string_alloc();
+                if(dialog_file_browser_show(dialogs, picked, app->browse, &options)) {
                     furi_string_set(app->path, picked);
+                    furi_string_set(app->browse, picked);
                     app->converted_mode = -1;
                     app->message = convert(app, true);
                     if(app->message) furi_string_reset(app->path);
@@ -530,6 +535,7 @@ int32_t sstv_tx_app(void* p) {
     storage_simply_remove(storage, CONVERTED_PATH);
     furi_record_close(RECORD_STORAGE);
     furi_string_free(app->path);
+    furi_string_free(app->browse);
     furi_stream_buffer_free(app->stream);
     furi_message_queue_free(app->input);
     free(app);
