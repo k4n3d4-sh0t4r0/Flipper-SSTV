@@ -95,10 +95,12 @@ convert photo.jpg -auto-orient -resize 640x496^ image.png
 
 | Key | Action |
 | --- | --- |
-| Up / Down | Change row |
+| Up / Down | Change row; the menu scrolls, and Up on the first row goes straight to TRANSMIT |
 | Left / Right | Change the framing, mode, frequency or power; on the Image row, go back to the test card |
 | OK | Choose a picture, type a frequency, or transmit |
 | Back | Stop the transmission, or quit |
+
+Any key closes a message.
 
 To receive: a receiver set to narrow FM (NFM) on the same frequency, and an SSTV decoder set to the same mode or to automatic.
 
@@ -236,10 +238,12 @@ L'application est en anglais :
 
 | Touche | Action |
 | --- | --- |
-| Haut / Bas | Changer de ligne |
+| Haut / Bas | Changer de ligne ; le menu défile, et Haut sur la première ligne mène directement à TRANSMIT |
 | Gauche / Droite | Changer le cadrage, le mode, la fréquence ou la puissance ; sur la ligne Image, revenir à la mire |
 | OK | Choisir une image, saisir une fréquence, ou émettre |
 | Retour | Arrêter l'émission, ou quitter |
+
+N'importe quelle touche ferme un message.
 
 Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquence, et un décodeur SSTV réglé sur le même mode ou en automatique.
 

@@ -3,6 +3,7 @@
 #include <furi.h>
 #include <furi_hal.h>
 #include <gui/gui.h>
+#include <gui/elements.h>
 #include <dialogs/dialogs.h>
 #include <storage/storage.h>
 #include <lib/subghz/devices/cc1101_configs.h>
@@ -12,13 +13,14 @@
 #include "convert.h"
 #include "sstv.h"
 
-#define TITLE "SSTV TX 1.8"
+#define TITLE "SSTV TX 1.9"
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
 #define HEAP_RESERVE 8192 /* left to the system during a conversion */
 
 #define QUEUE_LEN 1024
 
 enum { RowImage, RowFraming, RowMode, RowFreq, RowPower, RowSend, RowCount };
+#define VISIBLE_ROWS 4
 
 /* Presets in kHz, in increasing order. Any other frequency can be typed in. */
 static const uint32_t freqs[] = {433400, 434000, 434500};
@@ -63,18 +65,25 @@ static const char* freq_error(uint32_t khz) {
     return NULL;
 }
 
+static void draw_title(Canvas* canvas, const char* title) {
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 2, 9, title);
+    canvas_draw_line(canvas, 0, 11, 127, 11);
+    canvas_set_font(canvas, FontSecondary);
+}
+
 static void draw_freq_editor(Canvas* canvas, App* app) {
     char digit[2] = {0};
     uint32_t khz = app->edit_khz;
-    canvas_draw_str(canvas, 2, 8, "Frequency (MHz)");
+    draw_title(canvas, "Frequency (MHz)");
     canvas_set_font(canvas, FontBigNumbers);
     for(int i = FREQ_DIGITS - 1; i >= 0; i--, khz /= 10) {
         int x = 20 + i * 13 + (i > 2 ? 8 : 0);
         digit[0] = '0' + khz % 10;
-        canvas_draw_str(canvas, x, 29, digit);
-        if(i == app->edit_digit) canvas_draw_box(canvas, x, 32, 11, 2);
+        canvas_draw_str(canvas, x, 30, digit);
+        if(i == app->edit_digit) canvas_draw_box(canvas, x, 33, 11, 2);
     }
-    canvas_draw_box(canvas, 60, 27, 2, 2); /* decimal point */
+    canvas_draw_box(canvas, 60, 28, 2, 2); /* decimal point */
     canvas_set_font(canvas, FontSecondary);
     const char* error = freq_error(app->edit_khz);
     canvas_draw_str(canvas, 2, 44, error ? error : "Transmission possible");
@@ -85,29 +94,27 @@ static void draw_freq_editor(Canvas* canvas, App* app) {
 static void draw(Canvas* canvas, void* ctx) {
     App* app = ctx;
     char line[48];
-    canvas_set_font(canvas, FontPrimary);
     if(app->editing) {
         draw_freq_editor(canvas, app);
         return;
     }
-    if(app->converting || app->sending) canvas_draw_str(canvas, 2, 8, TITLE);
-    canvas_set_font(canvas, FontSecondary);
+    draw_title(canvas, TITLE);
     const SstvMode* mode = &sstv_modes[app->mode];
     if(app->converting) {
         snprintf(line, sizeof(line), "Converting... %d%%", app->percent);
-        canvas_draw_str(canvas, 2, 31, line);
-        canvas_draw_frame(canvas, 2, 36, 124, 8);
-        canvas_draw_box(canvas, 4, 38, app->percent * 120 / 100, 4);
+        canvas_draw_str(canvas, 2, 33, line);
+        canvas_draw_frame(canvas, 2, 38, 124, 8);
+        canvas_draw_box(canvas, 4, 40, app->percent * 120 / 100, 4);
         canvas_draw_str(canvas, 2, 60, "Back: cancel");
         return;
     }
     if(app->sending) {
         snprintf(line, sizeof(line), "%s, %u s", mode->name, mode->seconds);
-        canvas_draw_str(canvas, 2, 20, line);
+        canvas_draw_str(canvas, 2, 22, line);
         snprintf(line, sizeof(line), "Sending... line %d/%u", app->sstv.line, mode->height);
-        canvas_draw_str(canvas, 2, 31, line);
-        canvas_draw_frame(canvas, 2, 36, 124, 8);
-        canvas_draw_box(canvas, 4, 38, app->sstv.line * 120 / mode->height, 4);
+        canvas_draw_str(canvas, 2, 33, line);
+        canvas_draw_frame(canvas, 2, 38, 124, 8);
+        canvas_draw_box(canvas, 4, 40, app->sstv.line * 120 / mode->height, 4);
         canvas_draw_str(canvas, 2, 60, "Back: stop");
         return;
     }
@@ -117,10 +124,11 @@ static void draw(Canvas* canvas, void* ctx) {
         const char* slash = strrchr(full, '/');
         name = slash ? slash + 1 : full;
     }
-    for(int i = 0; i < RowCount; i++) {
-        int y = 8 + i * 9;
+    int first = CLAMP(app->row - 1, RowCount - VISIBLE_ROWS, 0);
+    for(int i = first; i < first + VISIBLE_ROWS; i++) {
+        int y = 22 + (i - first) * 13;
         if(i == RowImage)
-            snprintf(line, sizeof(line), "Image: %.18s", name);
+            snprintf(line, sizeof(line), "Image: %.30s", name);
         else if(i == RowFraming)
             snprintf(line, sizeof(line), "Framing: < %s >", app->crop ? "Crop" : "Fit");
         else if(i == RowMode)
@@ -137,9 +145,20 @@ static void draw(Canvas* canvas, void* ctx) {
         else
             snprintf(line, sizeof(line), "[ TRANSMIT ]");
         if(app->row == i) canvas_draw_str(canvas, 2, y, ">");
+        /* long file names must not reach the scrollbar */
+        while(canvas_string_width(canvas, line) > 112)
+            line[strlen(line) - 1] = 0;
         canvas_draw_str(canvas, 10, y, line);
     }
-    canvas_draw_str(canvas, 2, 63, app->message ? app->message : TITLE);
+    elements_scrollbar_pos(canvas, 128, 14, 50, app->row, RowCount);
+    const char* message = app->message; /* may be cleared by the main thread meanwhile */
+    if(message) {
+        canvas_set_color(canvas, ColorWhite);
+        canvas_draw_box(canvas, 1, 24, 126, 27);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_rframe(canvas, 2, 25, 124, 25, 3);
+        canvas_draw_str_aligned(canvas, 64, 38, AlignCenter, AlignCenter, message);
+    }
 }
 
 static void on_input(InputEvent* event, void* ctx) {
@@ -456,6 +475,11 @@ int32_t sstv_tx_app(void* p) {
         if(event.type != InputTypeShort) continue;
         if(app->editing) {
             edit_freq(app, event.key);
+            view_port_update(view_port);
+            continue;
+        }
+        if(app->message) { /* any key closes the message */
+            app->message = NULL;
             view_port_update(view_port);
             continue;
         }
