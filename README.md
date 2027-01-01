@@ -6,8 +6,6 @@
 
 Flipper Zero application that encodes a picture in SSTV (**Robot36**, **Martin**, **Scottie** and **PD** modes) and transmits it in FM with the internal radio (CC1101). No external module needed.
 
-The application's menus are in French. Their English meaning is given under [Usage](#usage).
-
 ### Features
 
 - PNG, JPEG or BMP picture of any size, chosen on the SD card and converted automatically, or built-in test card
@@ -86,14 +84,6 @@ convert photo.jpg -auto-orient -resize 640x496 image.png
 
 ### Usage
 
-| Menu row | Meaning |
-| --- | --- |
-| Image | Picture to send (`mire de test` is the test card) |
-| Mode | SSTV mode and its duration |
-| Freq | Frequency in MHz |
-| Puissance | Power |
-| EMETTRE | Transmit |
-
 | Key | Action |
 | --- | --- |
 | Up / Down | Change row |
@@ -105,7 +95,7 @@ To receive: a receiver set to narrow FM (NFM) on the same frequency, and an SSTV
 
 #### Choosing a frequency
 
-Press OK on the Freq row. Left and Right select a digit, Up and Down change it, OK confirms and Back cancels. The screen shows at once whether transmitting is possible (`Emission possible`), blocked by the firmware (`Bloquee par le firmware`) or outside the Flipper's range (`Hors limites du Flipper`).
+Press OK on the Freq row. Left and Right select a digit, Up and Down change it, OK confirms and Back cancels. The screen shows at once whether transmitting is possible (`Transmission possible`), blocked by the firmware (`Blocked by firmware`) or outside the Flipper's range (`Outside Flipper range`).
 
 | Band | Official firmware | Momentum, default settings |
 | --- | --- | --- |
@@ -215,6 +205,16 @@ convert photo.jpg -auto-orient -resize 640x496 image.png
 
 ### Utilisation
 
+L'application est en anglais :
+
+| Ligne du menu | Signification |
+| --- | --- |
+| Image | Image à envoyer (`test card` : mire de test) |
+| Mode | Mode SSTV et sa durée |
+| Freq | Fréquence en MHz |
+| Power | Puissance |
+| TRANSMIT | Émettre |
+
 | Touche | Action |
 | --- | --- |
 | Haut / Bas | Changer de ligne |
@@ -226,7 +226,7 @@ Pour recevoir : un récepteur réglé en FM étroite (NFM) sur la même fréquen
 
 #### Choisir une fréquence
 
-Sur la ligne Freq, appuyer sur OK. Gauche et Droite changent de chiffre, Haut et Bas le modifient, OK valide et Retour annule. L'écran indique en direct si l'émission est possible.
+Sur la ligne Freq, appuyer sur OK. Gauche et Droite changent de chiffre, Haut et Bas le modifient, OK valide et Retour annule. L'écran indique en direct si l'émission est possible (`Transmission possible`), bloquée par le firmware (`Blocked by firmware`) ou hors des limites du Flipper (`Outside Flipper range`).
 
 | Bande | Firmware officiel | Momentum, par défaut |
 | --- | --- | --- |

@@ -55,15 +55,15 @@ typedef struct {
 
 /* NULL when the firmware lets us transmit there, else the reason. */
 static const char* freq_error(uint32_t khz) {
-    if(!furi_hal_subghz_is_frequency_valid(khz * 1000)) return "Hors limites du Flipper";
-    if(!furi_hal_region_is_frequency_allowed(khz * 1000)) return "Bloquee par le firmware";
+    if(!furi_hal_subghz_is_frequency_valid(khz * 1000)) return "Outside Flipper range";
+    if(!furi_hal_region_is_frequency_allowed(khz * 1000)) return "Blocked by firmware";
     return NULL;
 }
 
 static void draw_freq_editor(Canvas* canvas, App* app) {
     char digit[2] = {0};
     uint32_t khz = app->edit_khz;
-    canvas_draw_str(canvas, 2, 8, "Frequence (MHz)");
+    canvas_draw_str(canvas, 2, 8, "Frequency (MHz)");
     canvas_set_font(canvas, FontBigNumbers);
     for(int i = FREQ_DIGITS - 1; i >= 0; i--, khz /= 10) {
         int x = 20 + i * 13 + (i > 2 ? 8 : 0);
@@ -74,9 +74,9 @@ static void draw_freq_editor(Canvas* canvas, App* app) {
     canvas_draw_box(canvas, 60, 27, 2, 2); /* decimal point */
     canvas_set_font(canvas, FontSecondary);
     const char* error = freq_error(app->edit_khz);
-    canvas_draw_str(canvas, 2, 44, error ? error : "Emission possible");
-    canvas_draw_str(canvas, 2, 54, "Haut/Bas : chiffre");
-    canvas_draw_str(canvas, 2, 63, "OK : valider");
+    canvas_draw_str(canvas, 2, 44, error ? error : "Transmission possible");
+    canvas_draw_str(canvas, 2, 54, "Up/Down: change digit");
+    canvas_draw_str(canvas, 2, 63, "OK: confirm");
 }
 
 static void draw(Canvas* canvas, void* ctx) {
@@ -87,28 +87,28 @@ static void draw(Canvas* canvas, void* ctx) {
         draw_freq_editor(canvas, app);
         return;
     }
-    canvas_draw_str(canvas, 2, 8, "SSTV TX 1.6");
+    canvas_draw_str(canvas, 2, 8, "SSTV TX 1.7");
     canvas_set_font(canvas, FontSecondary);
     const SstvMode* mode = &sstv_modes[app->mode];
     if(app->converting) {
-        snprintf(line, sizeof(line), "Conversion... %d %%", app->percent);
+        snprintf(line, sizeof(line), "Converting... %d%%", app->percent);
         canvas_draw_str(canvas, 2, 31, line);
         canvas_draw_frame(canvas, 2, 36, 124, 8);
         canvas_draw_box(canvas, 4, 38, app->percent * 120 / 100, 4);
-        canvas_draw_str(canvas, 2, 60, "Retour : annuler");
+        canvas_draw_str(canvas, 2, 60, "Back: cancel");
         return;
     }
     if(app->sending) {
         snprintf(line, sizeof(line), "%s, %u s", mode->name, mode->seconds);
         canvas_draw_str(canvas, 2, 20, line);
-        snprintf(line, sizeof(line), "Emission... ligne %d/%u", app->sstv.line, mode->height);
+        snprintf(line, sizeof(line), "Sending... line %d/%u", app->sstv.line, mode->height);
         canvas_draw_str(canvas, 2, 31, line);
         canvas_draw_frame(canvas, 2, 36, 124, 8);
         canvas_draw_box(canvas, 4, 38, app->sstv.line * 120 / mode->height, 4);
-        canvas_draw_str(canvas, 2, 60, "Retour : arreter");
+        canvas_draw_str(canvas, 2, 60, "Back: stop");
         return;
     }
-    const char* name = "mire de test";
+    const char* name = "test card";
     if(!furi_string_empty(app->path)) {
         const char* full = furi_string_get_cstr(app->path);
         const char* slash = strrchr(full, '/');
@@ -128,9 +128,9 @@ static void draw(Canvas* canvas, void* ctx) {
                 app->khz / 1000,
                 app->khz % 1000);
         else if(i == RowPower)
-            snprintf(line, sizeof(line), "Puissance: < %s >", pa_names[app->power]);
+            snprintf(line, sizeof(line), "Power: < %s >", pa_names[app->power]);
         else
-            snprintf(line, sizeof(line), "[ EMETTRE ]");
+            snprintf(line, sizeof(line), "[ TRANSMIT ]");
         if(app->row == i) canvas_draw_str(canvas, 2, y, ">");
         canvas_draw_str(canvas, 10, y, line);
     }
@@ -199,14 +199,14 @@ static void* convert_alloc(size_t size) {
 
 static const char* const convert_messages[] = {
     [ConvertOk] = NULL,
-    [ConvertUnsupported] = "Format non pris en charge",
-    [ConvertInterlaced] = "PNG entrelace non gere",
-    [ConvertProgressive] = "JPEG progressif non gere",
-    [ConvertTooBig] = "Image trop grande",
-    [ConvertNoMemory] = "Memoire insuffisante",
-    [ConvertCorrupt] = "Image illisible",
-    [ConvertWriteError] = "Ecriture SD impossible",
-    [ConvertCancelled] = "Conversion annulee",
+    [ConvertUnsupported] = "Unsupported format",
+    [ConvertInterlaced] = "Interlaced PNG: no support",
+    [ConvertProgressive] = "Progressive JPEG: use PNG",
+    [ConvertTooBig] = "Image too large",
+    [ConvertNoMemory] = "Not enough memory",
+    [ConvertCorrupt] = "Unreadable image",
+    [ConvertWriteError] = "SD card write error",
+    [ConvertCancelled] = "Conversion cancelled",
 };
 
 /* Converts the selected image for the current mode, or only checks its headers.
@@ -255,7 +255,7 @@ static const char* prepare_image(App* app) {
     if(open_bmp(app, CONVERTED_PATH)) return NULL;
     storage_file_close(app->file);
     app->converted_mode = -1;
-    return "Erreur de lecture";
+    return "Read error";
 }
 
 static void test_card_row(int width, int y, uint8_t* rgb) {
@@ -367,7 +367,7 @@ static void transmit(App* app) {
             fill(app, &level);
             if(furi_message_queue_get(app->input, &event, 10) == FuriStatusOk &&
                event.key == InputKeyBack && event.type == InputTypeShort) {
-                app->message = "Emission annulee";
+                app->message = "Transmission cancelled";
                 break;
             }
             if(furi_get_tick() - app->last_draw > furi_ms_to_ticks(500)) {
@@ -377,9 +377,9 @@ static void transmit(App* app) {
         }
         furi_hal_subghz_stop_async_tx();
         furi_hal_light_set(LightRed, 0);
-        if(!app->message) app->message = app->sstv.error ? "Erreur de lecture" : "Image envoyee";
+        if(!app->message) app->message = app->sstv.error ? "Read error" : "Image sent";
     } else {
-        app->message = app->sstv.error ? "Erreur de lecture" : "Emission refusee";
+        app->message = app->sstv.error ? "Read error" : "Transmission refused";
     }
 
     furi_hal_subghz_sleep();
