@@ -30,8 +30,10 @@ PD120 has the best resolution, Robot36 is the fastest.
 
 Download the file for your firmware from the [Releases](https://github.com/k4n3d4-sh0t4r0/Flipper-SSTV/releases) page:
 
-- Momentum `mntm-012`: `sstv_tx-momentum-mntm-012.fap`
-- Official firmware 1.5.1: `sstv_tx-official-1.5.1.fap`
+- Momentum: `sstv_tx-momentum.fap`
+- Official firmware: `sstv_tx-official.fap`
+
+Each release gives the firmware versions it was built for.
 
 Copy it to `apps/Sub-GHz/` on the SD card, for example with qFlipper. The application then appears in `Apps > Sub-GHz`. If the Flipper reports that the application is not compatible with the firmware, build it for your version as explained below.
 
@@ -188,8 +190,10 @@ PD120 a la meilleure définition, Robot36 est le plus rapide.
 
 Télécharger le fichier qui correspond au firmware depuis la page [Releases](https://github.com/k4n3d4-sh0t4r0/Flipper-SSTV/releases) :
 
-- Momentum `mntm-012` : `sstv_tx-momentum-mntm-012.fap`
-- Firmware officiel 1.5.1 : `sstv_tx-official-1.5.1.fap`
+- Momentum : `sstv_tx-momentum.fap`
+- Firmware officiel : `sstv_tx-official.fap`
+
+Chaque release indique les versions de firmware pour lesquelles elle a été compilée.
 
 Le copier dans `apps/Sub-GHz/` sur la carte SD, par exemple avec qFlipper. L'application apparaît ensuite dans `Apps > Sub-GHz`. Si le Flipper indique que l'application n'est pas compatible avec le firmware, la compiler pour sa version comme expliqué ci-dessous.
 
