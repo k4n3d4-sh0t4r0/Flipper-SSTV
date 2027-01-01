@@ -63,7 +63,7 @@ The application then appears in `Apps > Sub-GHz > SSTV TX`.
 
 ### Pictures
 
-Copy your pictures to the `sstv` folder of the SD card (`SD Card/sstv` in qFlipper). The application creates it the first time it starts, and its file browser opens there. Pictures stored elsewhere on the card can still be chosen: press Left in the browser to go up to the other folders.
+Copy your pictures to the `sstv` folder of the SD card (`SD Card/sstv` in qFlipper). The application creates it the first time it starts, and its file browser opens there. Pictures stored elsewhere on the card can still be chosen: press Left or Back in the browser to go up to the other folders. At the root of the card, Back closes the browser.
 
 Choose a picture in the application. It is converted to the size of the mode just before transmitting. Its proportions are always kept. The Framing row sets what happens when they differ from those of the mode:
 
@@ -197,7 +197,7 @@ L'application apparaît ensuite dans `Apps > Sub-GHz > SSTV TX`.
 
 ### Images
 
-Copier les images dans le dossier `sstv` de la carte SD (`SD Card/sstv` dans qFlipper). L'application le crée à son premier lancement, et son sélecteur de fichiers s'ouvre dedans. Les images rangées ailleurs sur la carte restent accessibles : appuyer sur Gauche dans le sélecteur pour remonter aux autres dossiers.
+Copier les images dans le dossier `sstv` de la carte SD (`SD Card/sstv` dans qFlipper). L'application le crée à son premier lancement, et son sélecteur de fichiers s'ouvre dedans. Les images rangées ailleurs sur la carte restent accessibles : appuyer sur Gauche ou Retour dans le sélecteur pour remonter aux autres dossiers. À la racine de la carte, Retour ferme le sélecteur.
 
 Choisir une image dans l'application. Elle est convertie à la taille du mode juste avant l'émission. Ses proportions sont toujours gardées. La ligne Framing règle ce qui se passe quand elles ne sont pas celles du mode :
 
