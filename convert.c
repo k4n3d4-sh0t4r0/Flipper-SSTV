@@ -773,7 +773,6 @@ static bool png_decode(Conv* c) {
     if((cmf & 15) != 8 || cmf >> 4 > 7 || (flags & 32) || (cmf << 8 | flags) % 31)
         return fail(c, ConvertCorrupt);
     c->window_size = 1u << ((cmf >> 4) + 8);
-    if(!(c->window = alloc(c, c->window_size))) return false;
     if(!(c->line = alloc(c, c->line_size))) return false;
     memset(c->line, 0, c->line_size);
     c->filter = -1;
@@ -890,10 +889,22 @@ static bool open_image(Conv* c, pjpeg_image_info_t* info) {
 }
 
 static ConvertResult run(const ConvertIo* io, int width, int height, bool crop, bool check_only) {
+    /* PNG needs one big block: take it first, before the free memory gets split up */
+    uint8_t* window = NULL;
+    uint8_t magic[2];
+    if(!check_only && io->seek(io->ctx, 0) && io->read(io->ctx, magic, 2) == 2 &&
+       magic[0] == 0x89) {
+        window = io->alloc(WINDOW_MAX);
+        if(!window) return ConvertNoMemory;
+    }
     Conv* c = io->alloc(sizeof(Conv));
-    if(!c) return ConvertNoMemory;
+    if(!c) {
+        free(window);
+        return ConvertNoMemory;
+    }
     memset(c, 0, sizeof(*c));
     c->io = io;
+    c->window = window;
     c->in_max = sizeof(c->in);
     pjpeg_image_info_t info;
     if(open_image(c, &info) && !check_only) {

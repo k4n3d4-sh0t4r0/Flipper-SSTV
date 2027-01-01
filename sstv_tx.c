@@ -14,7 +14,7 @@
 #include "convert.h"
 #include "sstv.h"
 
-#define TITLE "SSTV TX 1.13"
+#define TITLE "SSTV TX 1.14"
 #define IMAGES_PATH EXT_PATH("sstv") /* created for the pictures of the user */
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
 #define SETTINGS_PATH APP_DATA_PATH("settings.txt")
@@ -171,7 +171,7 @@ static void draw(Canvas* canvas, void* ctx) {
         canvas_draw_box(canvas, 1, 24, 126, 27);
         canvas_set_color(canvas, ColorBlack);
         canvas_draw_rframe(canvas, 2, 25, 124, 25, 3);
-        canvas_draw_str_aligned(canvas, 64, 38, AlignCenter, AlignCenter, message);
+        elements_multiline_text_aligned(canvas, 64, 38, AlignCenter, AlignCenter, message);
     }
 }
 
@@ -241,7 +241,7 @@ static const char* const convert_messages[] = {
     [ConvertInterlaced] = "Interlaced PNG: no support",
     [ConvertProgressive] = "Progressive JPEG: use PNG",
     [ConvertTooBig] = "Image too large",
-    [ConvertNoMemory] = "Not enough memory",
+    [ConvertNoMemory] = "Not enough memory\nRestart the Flipper",
     [ConvertCorrupt] = "Unreadable image",
     [ConvertWriteError] = "SD card write error",
     [ConvertCancelled] = "Conversion cancelled",

@@ -78,7 +78,8 @@ Choose a picture in the application. It is converted to the size of the mode jus
 
 - Many JPEG files found on the web are progressive: convert them to PNG on a computer. Renaming the file is not enough.
 - The maximum size is 16384 pixels per side, as long as there is enough free memory.
-- The larger the picture, the longer the conversion. Back cancels it.
+- The larger the picture, the longer the conversion. Back cancels it. As an example, a 3000x4000 PNG photo took 1 min 08 s.
+- `Not enough memory`: restart the Flipper (hold Left and Back), then try again. This frees the memory left in pieces by other applications.
 - The orientation stored by phones (EXIF) is ignored: a photo may appear rotated.
 
 If a picture is refused, too slow or rotated, prepare it on a computer with ImageMagick (640x496 suits every mode):
@@ -214,7 +215,8 @@ Choisir une image dans l'application. Elle est convertie à la taille du mode ju
 
 - Beaucoup de JPEG trouvés sur le web sont progressifs : les convertir en PNG sur un ordinateur. Renommer le fichier ne suffit pas.
 - La taille maximale est de 16384 pixels de côté, dans la limite de la mémoire libre.
-- Plus l'image est grande, plus la conversion est longue. Retour l'annule.
+- Plus l'image est grande, plus la conversion est longue. Retour l'annule. À titre d'exemple, une photo PNG de 3000x4000 a pris 1 min 08 s.
+- `Not enough memory` (mémoire insuffisante) : redémarrer le Flipper (maintenir Gauche et Retour), puis réessayer. Cela libère la mémoire que d'autres applications ont laissée morcelée.
 - L'orientation enregistrée par les téléphones (EXIF) est ignorée : une photo peut apparaître tournée.
 
 Pour une image refusée, trop lente ou tournée, la préparer sur ordinateur avec ImageMagick (640x496 convient à tous les modes) :
