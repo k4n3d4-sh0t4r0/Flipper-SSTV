@@ -30,5 +30,6 @@ typedef struct {
 /* Reads the headers only, to tell early whether the file can be converted. */
 ConvertResult convert_check(const ConvertIo* io);
 
-/* Writes a width x height BMP: whole picture, centred, with black borders. */
-ConvertResult convert_image(const ConvertIo* io, int width, int height);
+/* Writes a width x height BMP. The proportions are kept: without crop the whole picture is
+   shown with black borders, with crop it fills the BMP and what sticks out is cut. */
+ConvertResult convert_image(const ConvertIo* io, int width, int height, bool crop);

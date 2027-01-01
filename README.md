@@ -63,7 +63,10 @@ The application then appears in `Apps > Sub-GHz > SSTV TX`.
 
 ### Pictures
 
-Copy the picture to the Flipper's SD card, then choose it in the application. It is converted to the size of the mode just before transmitting. The whole picture is shown, with black bars if its proportions differ from those of the mode.
+Copy the picture to the Flipper's SD card, then choose it in the application. It is converted to the size of the mode just before transmitting. Its proportions are always kept. The Framing row sets what happens when they differ from those of the mode:
+
+- `Fit` (default): the whole picture is shown, with black bars
+- `Crop`: the picture fills the frame, and what sticks out is cut equally on both sides
 
 | Format | Limits |
 | --- | --- |
@@ -82,12 +85,18 @@ If a picture is refused, too slow or rotated, prepare it on a computer with Imag
 convert photo.jpg -auto-orient -resize 640x496 image.png
 ```
 
+To use it with `Crop`, add `^` so that the picture stays large enough to fill the frame:
+
+```bash
+convert photo.jpg -auto-orient -resize 640x496^ image.png
+```
+
 ### Usage
 
 | Key | Action |
 | --- | --- |
 | Up / Down | Change row |
-| Left / Right | Change the mode, frequency or power; on the Image row, go back to the test card |
+| Left / Right | Change the framing, mode, frequency or power; on the Image row, go back to the test card |
 | OK | Choose a picture, type a frequency, or transmit |
 | Back | Stop the transmission, or quit |
 
@@ -184,7 +193,10 @@ L'application apparaît ensuite dans `Apps > Sub-GHz > SSTV TX`.
 
 ### Images
 
-Copier l'image sur la carte SD du Flipper, puis la choisir dans l'application. Elle est convertie à la taille du mode juste avant l'émission. L'image est affichée en entier, avec des bandes noires si ses proportions ne sont pas celles du mode.
+Copier l'image sur la carte SD du Flipper, puis la choisir dans l'application. Elle est convertie à la taille du mode juste avant l'émission. Ses proportions sont toujours gardées. La ligne Framing règle ce qui se passe quand elles ne sont pas celles du mode :
+
+- `Fit` (par défaut) : l'image est affichée en entier, avec des bandes noires
+- `Crop` : l'image remplit tout le cadre, et ce qui dépasse est coupé également des deux côtés
 
 | Format | Limites |
 | --- | --- |
@@ -203,6 +215,12 @@ Pour une image refusée, trop lente ou tournée, la préparer sur ordinateur ave
 convert photo.jpg -auto-orient -resize 640x496 image.png
 ```
 
+Pour l'utiliser avec `Crop`, ajouter `^` afin que l'image reste assez grande pour remplir le cadre :
+
+```bash
+convert photo.jpg -auto-orient -resize 640x496^ image.png
+```
+
 ### Utilisation
 
 L'application est en anglais :
@@ -210,6 +228,7 @@ L'application est en anglais :
 | Ligne du menu | Signification |
 | --- | --- |
 | Image | Image à envoyer (`test card` : mire de test) |
+| Framing | Cadrage : `Fit` (image entière) ou `Crop` (cadre rempli) |
 | Mode | Mode SSTV et sa durée |
 | Freq | Fréquence en MHz |
 | Power | Puissance |
@@ -218,7 +237,7 @@ L'application est en anglais :
 | Touche | Action |
 | --- | --- |
 | Haut / Bas | Changer de ligne |
-| Gauche / Droite | Changer le mode, la fréquence ou la puissance ; sur la ligne Image, revenir à la mire |
+| Gauche / Droite | Changer le cadrage, le mode, la fréquence ou la puissance ; sur la ligne Image, revenir à la mire |
 | OK | Choisir une image, saisir une fréquence, ou émettre |
 | Retour | Arrêter l'émission, ou quitter |
 

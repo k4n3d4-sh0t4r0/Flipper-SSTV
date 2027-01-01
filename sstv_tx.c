@@ -12,12 +12,13 @@
 #include "convert.h"
 #include "sstv.h"
 
+#define TITLE "SSTV TX 1.8"
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
 #define HEAP_RESERVE 8192 /* left to the system during a conversion */
 
 #define QUEUE_LEN 1024
 
-enum { RowImage, RowMode, RowFreq, RowPower, RowSend, RowCount };
+enum { RowImage, RowFraming, RowMode, RowFreq, RowPower, RowSend, RowCount };
 
 /* Presets in kHz, in increasing order. Any other frequency can be typed in. */
 static const uint32_t freqs[] = {433400, 434000, 434500};
@@ -35,6 +36,8 @@ typedef struct {
     File* file;
     File* converted; /* output of the conversion */
     int converted_mode; /* mode the converted image is made for, -1: none */
+    bool converted_crop;
+    bool crop; /* fill the picture, instead of showing all of the image */
     ViewPort* view_port;
     uint32_t last_draw;
     int percent;
@@ -87,7 +90,7 @@ static void draw(Canvas* canvas, void* ctx) {
         draw_freq_editor(canvas, app);
         return;
     }
-    canvas_draw_str(canvas, 2, 8, "SSTV TX 1.7");
+    if(app->converting || app->sending) canvas_draw_str(canvas, 2, 8, TITLE);
     canvas_set_font(canvas, FontSecondary);
     const SstvMode* mode = &sstv_modes[app->mode];
     if(app->converting) {
@@ -115,9 +118,11 @@ static void draw(Canvas* canvas, void* ctx) {
         name = slash ? slash + 1 : full;
     }
     for(int i = 0; i < RowCount; i++) {
-        int y = 18 + i * 9;
+        int y = 8 + i * 9;
         if(i == RowImage)
             snprintf(line, sizeof(line), "Image: %.18s", name);
+        else if(i == RowFraming)
+            snprintf(line, sizeof(line), "Framing: < %s >", app->crop ? "Crop" : "Fit");
         else if(i == RowMode)
             snprintf(line, sizeof(line), "Mode: < %s > %u s", mode->name, mode->seconds);
         else if(i == RowFreq)
@@ -134,7 +139,7 @@ static void draw(Canvas* canvas, void* ctx) {
         if(app->row == i) canvas_draw_str(canvas, 2, y, ">");
         canvas_draw_str(canvas, 10, y, line);
     }
-    if(app->message) canvas_draw_str(canvas, 2, 63, app->message);
+    canvas_draw_str(canvas, 2, 63, app->message ? app->message : TITLE);
 }
 
 static void on_input(InputEvent* event, void* ctx) {
@@ -233,10 +238,13 @@ static const char* convert(App* app, bool check_only) {
             view_port_update(app->view_port);
             result = ConvertWriteError;
             if(storage_file_open(app->converted, CONVERTED_PATH, FSAM_WRITE, FSOM_CREATE_ALWAYS))
-                result = convert_image(&io, mode->width, mode->height);
+                result = convert_image(&io, mode->width, mode->height, app->crop);
             if(!storage_file_close(app->converted) && result == ConvertOk)
                 result = ConvertWriteError;
-            if(result == ConvertOk) app->converted_mode = app->mode;
+            if(result == ConvertOk) {
+                app->converted_mode = app->mode;
+                app->converted_crop = app->crop;
+            }
             app->converting = false;
         }
     }
@@ -248,7 +256,7 @@ static const char* convert(App* app, bool check_only) {
 static const char* prepare_image(App* app) {
     if(open_bmp(app, furi_string_get_cstr(app->path))) return NULL;
     storage_file_close(app->file);
-    if(app->converted_mode != app->mode) {
+    if(app->converted_mode != app->mode || app->converted_crop != app->crop) {
         const char* error = convert(app, false);
         if(error) return error;
     }
@@ -458,6 +466,7 @@ int32_t sstv_tx_app(void* p) {
             bool right = event.key == InputKeyRight;
             int d = right ? 1 : 2;
             if(app->row == RowImage) furi_string_reset(app->path); /* back to test card */
+            if(app->row == RowFraming) app->crop = !app->crop;
             if(app->row == RowMode)
                 app->mode = (app->mode + (right ? 1 : SSTV_MODE_COUNT - 1)) % SSTV_MODE_COUNT;
             if(app->row == RowFreq) app->khz = next_preset(app->khz, right);

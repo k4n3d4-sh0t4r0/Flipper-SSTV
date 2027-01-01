@@ -34,7 +34,9 @@ typedef struct {
     /* scaling: source rows are summed until a row of the picture is complete */
     int out_w, out_h; /* BMP */
     int pic_w, pic_h; /* picture inside the BMP */
-    int in_w, in_h; /* rows and columns fed to the scaler */
+    int in_x, in_w, in_h; /* part of the decoded picture fed to the scaler */
+    int first_row; /* decoded rows above that part */
+    int row; /* decoded rows so far */
     int mid_w, mid_h; /* smaller of in and pic */
     int in_y, mid_y, pic_y, first_y;
     uint32_t* sums;
@@ -131,23 +133,35 @@ static void* alloc(Conv* c, size_t size) {
     return p;
 }
 
-/* Size of the picture inside the output, keeping the proportions. */
-static void fit(Conv* c, int width, int height) {
-    c->out_w = width;
-    c->out_h = height;
-    c->pic_w = width;
-    c->pic_h = height;
-    if(c->src_w * height >= c->src_h * width)
-        c->pic_h = (c->src_h * width + c->src_w / 2) / c->src_w;
-    else
-        c->pic_w = (c->src_w * height + c->src_h / 2) / c->src_h;
-    if(c->pic_w < 1) c->pic_w = 1;
-    if(c->pic_h < 1) c->pic_h = 1;
+/* a * b / c, rounded, at least 1 */
+static int scaled(int a, int b, int c) {
+    int v = (a * b + c / 2) / c;
+    return v < 1 ? 1 : v;
 }
 
-static bool scaler_start(Conv* c, int in_w, int in_h) {
-    c->in_w = in_w;
-    c->in_h = in_h;
+/* Size of the picture inside the output, and part of the source used for it. */
+static void fit(Conv* c, int width, int height, bool crop) {
+    bool wide = c->src_w * height >= c->src_h * width;
+    c->out_w = c->pic_w = width;
+    c->out_h = c->pic_h = height;
+    c->in_w = c->src_w;
+    c->in_h = c->src_h;
+    if(crop && wide)
+        c->in_w = scaled(c->src_h, width, height);
+    else if(crop)
+        c->in_h = scaled(c->src_w, height, width);
+    else if(wide)
+        c->pic_h = scaled(c->src_h, width, c->src_w);
+    else
+        c->pic_w = scaled(c->src_w, height, c->src_h);
+    if(c->in_w > c->src_w) c->in_w = c->src_w;
+    if(c->in_h > c->src_h) c->in_h = c->src_h;
+}
+
+static bool scaler_start(Conv* c, int frame_w, int frame_h) {
+    int in_w = c->in_w, in_h = c->in_h;
+    c->in_x = (frame_w - in_w) / 2;
+    c->first_row = (frame_h - in_h) / 2;
     c->mid_w = in_w < c->pic_w ? in_w : c->pic_w;
     c->mid_h = in_h < c->pic_h ? in_h : c->pic_h;
     if(!(c->sums = alloc(c, c->mid_w * 3 * sizeof(uint32_t)))) return false;
@@ -178,8 +192,21 @@ static inline void add_pixel(Conv* c, int column, int r, int g, int b) {
     s[2] += b;
 }
 
-/* A source row has been added to the sums. */
+static bool progress(Conv* c) {
+    return c->io->progress(c->io->ctx, c->row * 100 / (c->first_row + c->in_h)) ||
+           fail(c, ConvertCancelled);
+}
+
+/* Is the row being decoded part of the picture? */
+static bool row_used(const Conv* c) {
+    return c->row >= c->first_row;
+}
+
+/* A row has been decoded, and added to the sums if it is used. */
 static bool end_row(Conv* c) {
+    bool used = row_used(c);
+    c->row++;
+    if(!used) return progress(c);
     c->in_y++;
     if(c->in_y < (c->mid_y + 1) * c->in_h / c->mid_h) return true;
 
@@ -199,7 +226,7 @@ static bool end_row(Conv* c) {
     memset(c->sums, 0, c->mid_w * 3 * sizeof(uint32_t));
     c->mid_y++;
     c->first_y = c->in_y;
-    return c->io->progress(c->io->ctx, c->in_y * 100 / c->in_h) || fail(c, ConvertCancelled);
+    return progress(c);
 }
 
 static bool scaler_finish(Conv* c) {
@@ -229,10 +256,11 @@ static bool bmp_header(Conv* c) {
 
 static bool bmp_decode(Conv* c) {
     uint32_t stride = (c->src_w * c->bmp_bytes + 3) & ~3;
-    for(int y = 0; y < c->src_h; y++) {
-        int row = c->bmp_bottom_up ? c->src_h - 1 - y : y;
-        if(!seek(c, c->bmp_offset + row * stride)) return false;
-        for(int x = 0; x < c->src_w; x++) {
+    c->row = c->first_row; /* the rows above are not read */
+    while(c->in_y < c->in_h) {
+        int row = c->bmp_bottom_up ? c->src_h - 1 - c->row : c->row;
+        if(!seek(c, c->bmp_offset + row * stride + c->in_x * c->bmp_bytes)) return false;
+        for(int x = 0; x < c->in_w; x++) {
             int b = get8(c), g = get8(c), r = get8(c);
             if(c->bmp_bytes == 4) get8(c);
             add_pixel(c, mid_column(c, x), r, g, b);
@@ -365,14 +393,16 @@ static int huffman_get(Conv* c, const Huffman* h) {
 }
 
 static bool png_row(Conv* c) {
-    const uint8_t* p = c->line;
+    if(!row_used(c)) return end_row(c);
     int depth = c->depth;
+    const uint8_t* p = c->line + (depth < 8 ? 0 : c->in_x * c->png_bytes);
     int step = depth == 16 ? 2 : 1; /* 16 bits: keep the high byte */
     for(int x = 0; x < c->in_w; x++) {
         int r, g, b, a = 255;
         if(depth < 8) {
-            int shift = 8 - depth - (x * depth & 7);
-            r = (p[x * depth / 8] >> shift) & ((1 << depth) - 1);
+            int bit = (c->in_x + x) * depth;
+            int shift = 8 - depth - (bit & 7);
+            r = (p[bit / 8] >> shift) & ((1 << depth) - 1);
             if(c->color == 0) r = r * 255 / ((1 << depth) - 1);
         } else {
             r = p[0];
@@ -616,15 +646,17 @@ static bool jpeg_decode(Conv* c, const pjpeg_image_info_t* info, bool reduce) {
     size_t row_values = c->mid_w * 3;
     uint16_t* strip = alloc(c, block_h * row_values * sizeof(uint16_t));
     if(!strip) return false;
-    for(int my = 0; my < info->m_MCUSPerCol; my++) {
+    for(int my = 0; my < info->m_MCUSPerCol && c->in_y < c->in_h; my++) {
         memset(strip, 0, block_h * row_values * sizeof(uint16_t));
         for(int mx = 0; mx < info->m_MCUSPerRow; mx++) {
             if(pjpeg_decode_mcu()) {
                 fail(c, ConvertCorrupt);
                 goto end;
             }
-            for(int x = 0; x < block_w && mx * block_w + x < c->in_w; x++) {
-                uint16_t* s = strip + mid_column(c, mx * block_w + x) * 3;
+            for(int x = 0; x < block_w; x++) {
+                int column = mx * block_w + x - c->in_x;
+                if(column < 0 || column >= c->in_w) continue;
+                uint16_t* s = strip + mid_column(c, column) * 3;
                 for(int y = 0; y < block_h; y++, s += row_values) {
                     int i = y / unit * 128 + x / unit * 64 + y % unit * 8 + x % unit;
                     s[0] += info->m_pMCUBufR[i];
@@ -639,7 +671,7 @@ static bool jpeg_decode(Conv* c, const pjpeg_image_info_t* info, bool reduce) {
             goto end;
         }
         for(int y = 0; y < block_h && c->in_y < c->in_h; y++) {
-            for(size_t i = 0; i < row_values; i++)
+            for(size_t i = 0; i < row_values && row_used(c); i++)
                 c->sums[i] += strip[y * row_values + i];
             if(!end_row(c)) goto end;
         }
@@ -674,19 +706,25 @@ static bool open_image(Conv* c, pjpeg_image_info_t* info) {
     return true;
 }
 
-static ConvertResult run(const ConvertIo* io, int width, int height, bool check_only) {
+static ConvertResult run(const ConvertIo* io, int width, int height, bool crop, bool check_only) {
     Conv* c = io->alloc(sizeof(Conv));
     if(!c) return ConvertNoMemory;
     memset(c, 0, sizeof(*c));
     c->io = io;
     pjpeg_image_info_t info;
     if(open_image(c, &info) && !check_only) {
-        fit(c, width, height);
-        int in_w = c->src_w, in_h = c->src_h;
+        fit(c, width, height, crop);
+        int frame_w = c->src_w, frame_h = c->src_h;
         /* big photos: decoding one pixel per 8x8 block is enough, and much faster */
-        bool reduce = c->format == FormatJpeg && in_w >= 8 * c->pic_w && in_h >= 8 * c->pic_h;
-        if(reduce) in_w = (in_w + 7) / 8, in_h = (in_h + 7) / 8;
-        if((!reduce || jpeg_open(c, &info, true)) && scaler_start(c, in_w, in_h)) {
+        bool reduce = c->format == FormatJpeg && c->in_w >= 8 * c->pic_w &&
+                      c->in_h >= 8 * c->pic_h;
+        if(reduce) {
+            frame_w = (frame_w + 7) / 8;
+            frame_h = (frame_h + 7) / 8;
+            c->in_w = (c->in_w + 7) / 8;
+            c->in_h = (c->in_h + 7) / 8;
+        }
+        if((!reduce || jpeg_open(c, &info, true)) && scaler_start(c, frame_w, frame_h)) {
             bool ok = c->format == FormatBmp ? bmp_decode(c) :
                       c->format == FormatPng ? png_decode(c) :
                                                jpeg_decode(c, &info, reduce);
@@ -703,9 +741,9 @@ static ConvertResult run(const ConvertIo* io, int width, int height, bool check_
 }
 
 ConvertResult convert_check(const ConvertIo* io) {
-    return run(io, 0, 0, true);
+    return run(io, 0, 0, false, true);
 }
 
-ConvertResult convert_image(const ConvertIo* io, int width, int height) {
-    return run(io, width, height, false);
+ConvertResult convert_image(const ConvertIo* io, int width, int height, bool crop) {
+    return run(io, width, height, crop, false);
 }

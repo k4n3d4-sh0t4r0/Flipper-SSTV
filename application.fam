@@ -6,6 +6,6 @@ App(
     requires=["gui", "dialogs", "storage"],
     stack_size=4 * 1024,
     fap_category="Sub-GHz",
-    fap_version="1.7",
+    fap_version="1.8",
     fap_description="SSTV transmitter: Robot36, Martin, Scottie, PD (PNG, JPEG, BMP images)",
 )
