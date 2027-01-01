@@ -17,7 +17,7 @@
 #include "overlay.h"
 #include "sstv.h"
 
-#define TITLE "SSTV TX 1.15"
+#define TITLE "SSTV TX 1.16"
 #define IMAGES_PATH EXT_PATH("sstv") /* created for the pictures of the user */
 #define CONVERTED_PATH APP_DATA_PATH("image.bmp")
 #define SETTINGS_PATH APP_DATA_PATH("settings.txt")
@@ -38,7 +38,7 @@ static const uint32_t freqs[] = {433400, 434000, 434500};
 /* CC1101 PATABLE values: 300-464 MHz, then 779-928 MHz */
 static const uint8_t pa_values[2][3] = {{0x12, 0x0E, 0x34}, {0x03, 0x17, 0x26}};
 static const int32_t pa_dbm[] = {-30, -20, -10};
-static const char* const position_names[OverlayCount] = {"Off", "Top", "Bottom"};
+static const char* const position_names[OverlayCount] = {"Off", "Top", "Middle", "Bottom"};
 #define POWER_COUNT ((int)(sizeof(pa_dbm) / sizeof(pa_dbm[0])))
 
 typedef struct {

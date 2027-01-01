@@ -66,7 +66,9 @@ void overlay_row(
     int dots = length * CELL_W - 1 + 2; /* with the outline */
     int size = dots * 3 * base <= width ? 3 * base : 2 * base;
     int margin = height / 20;
-    int top = position == OverlayTop ? margin : height - margin - GLYPH_H * size;
+    int top = margin;
+    if(position == OverlayMiddle) top = (height - GLYPH_H * size) / 2;
+    if(position == OverlayBottom) top = height - margin - GLYPH_H * size;
     int left = (width - (length * CELL_W - 1) * size) / 2;
 
     if(y < top - size || y >= top + (GLYPH_H + 1) * size) return;

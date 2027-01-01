@@ -7,6 +7,7 @@
 typedef enum {
     OverlayOff,
     OverlayTop,
+    OverlayMiddle,
     OverlayBottom,
     OverlayCount,
 } OverlayPosition;

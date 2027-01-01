@@ -97,7 +97,7 @@ convert photo.jpg -auto-orient -resize 640x496^ image.png
 
 ### Callsign or text
 
-On the Text row, OK opens the keyboard: type up to 20 characters, then choose SAVE. Left and Right place the text at the `Top` or `Bottom` of the picture, or hide it (`Off`) without erasing it. To erase it, save an empty text.
+On the Text row, OK opens the keyboard: type up to 20 characters, then choose SAVE. Left and Right place the text at the `Top`, `Middle` or `Bottom` of the picture, or hide it (`Off`) without erasing it. To erase it, save an empty text.
 
 The text is white with a black outline, so that it stays readable on any picture. It is added while transmitting: the picture file is not changed, and changing the text does not require a new conversion.
 
@@ -242,7 +242,7 @@ convert photo.jpg -auto-orient -resize 640x496^ image.png
 
 ### Indicatif ou texte
 
-Sur la ligne Text, OK ouvre le clavier : saisir jusqu'à 20 caractères, puis choisir SAVE. Gauche et Droite placent le texte en haut (`Top`) ou en bas (`Bottom`) de l'image, ou le masquent (`Off`) sans l'effacer. Pour l'effacer, enregistrer un texte vide.
+Sur la ligne Text, OK ouvre le clavier : saisir jusqu'à 20 caractères, puis choisir SAVE. Gauche et Droite placent le texte en haut (`Top`), au milieu (`Middle`) ou en bas (`Bottom`) de l'image, ou le masquent (`Off`) sans l'effacer. Pour l'effacer, enregistrer un texte vide.
 
 Le texte est blanc avec un contour noir, pour rester lisible sur toutes les images. Il est ajouté pendant l'émission : le fichier de l'image n'est pas modifié, et changer le texte ne demande pas de nouvelle conversion.
 
@@ -254,7 +254,7 @@ L'application est en anglais :
 | --- | --- |
 | Image | Image à envoyer (`test card` : mire de test) |
 | Framing | Cadrage : `Fit` (image entière) ou `Crop` (cadre rempli) |
-| Text | Texte ajouté sur l'image : `Off` (masqué), `Top` (en haut) ou `Bottom` (en bas) |
+| Text | Texte ajouté sur l'image : `Off` (masqué), `Top` (en haut), `Middle` (au milieu) ou `Bottom` (en bas) |
 | Mode | Mode SSTV et sa durée |
 | Freq | Fréquence en MHz |
 | Power | Puissance |
