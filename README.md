@@ -26,6 +26,15 @@ Flipper Zero application that encodes a picture in SSTV (**Robot36**, **Martin**
 
 PD120 has the best resolution, Robot36 is the fastest.
 
+### Install
+
+Download the file for your firmware from the [Releases](https://github.com/k4n3d4-sh0t4r0/Flipper-SSTV/releases) page:
+
+- Momentum `mntm-012`: `sstv_tx-momentum-mntm-012.fap`
+- Official firmware 1.5.1: `sstv_tx-official-1.5.1.fap`
+
+Copy it to `apps/Sub-GHz/` on the SD card, for example with qFlipper. The application then appears in `Apps > Sub-GHz`. If the Flipper reports that the application is not compatible with the firmware, build it for your version as explained below.
+
 ### Build and install
 
 With [ufbt](https://github.com/flipperdevices/flipperzero-ufbt):
@@ -145,6 +154,10 @@ Radio transmission is regulated. The application accepting a frequency does not 
 
 This code was made with [Claude](https://claude.com), Anthropic's AI assistant. The JPEG decoder is [picojpeg](https://github.com/richgel999/picojpeg), by Rich Geldreich.
 
+### License
+
+[MIT](LICENSE), copyright k4n3d4_sh0t4r0. The files in `picojpeg/` are in the public domain.
+
 ---
 
 ## Français
@@ -170,6 +183,15 @@ Application pour Flipper Zero qui encode une image en SSTV (modes **Robot36**, *
 | PD120 | 640x496 | 127 s |
 
 PD120 a la meilleure définition, Robot36 est le plus rapide.
+
+### Installation
+
+Télécharger le fichier qui correspond au firmware depuis la page [Releases](https://github.com/k4n3d4-sh0t4r0/Flipper-SSTV/releases) :
+
+- Momentum `mntm-012` : `sstv_tx-momentum-mntm-012.fap`
+- Firmware officiel 1.5.1 : `sstv_tx-official-1.5.1.fap`
+
+Le copier dans `apps/Sub-GHz/` sur la carte SD, par exemple avec qFlipper. L'application apparaît ensuite dans `Apps > Sub-GHz`. Si le Flipper indique que l'application n'est pas compatible avec le firmware, la compiler pour sa version comme expliqué ci-dessous.
 
 ### Compilation et installation
 
@@ -301,3 +323,7 @@ L'émission radio est réglementée. Le fait que l'application accepte une fréq
 ### Crédits
 
 Ce code a été fait avec [Claude](https://claude.com), l'assistant IA d'Anthropic. Le décodeur JPEG est [picojpeg](https://github.com/richgel999/picojpeg), de Rich Geldreich.
+
+### Licence
+
+[MIT](LICENSE), copyright k4n3d4_sh0t4r0. Les fichiers du dossier `picojpeg/` sont dans le domaine public.
